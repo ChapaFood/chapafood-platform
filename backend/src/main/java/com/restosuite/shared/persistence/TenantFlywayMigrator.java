@@ -2,11 +2,14 @@ package com.restosuite.shared.persistence;
 
 import com.restosuite.shared.tenancy.SchemaNameValidator;
 import com.restosuite.shared.tenancy.TenantLookupPort;
+import com.restosuite.shared.tenancy.TenantScope;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.slf4j.Logger;
@@ -28,7 +31,8 @@ public class TenantFlywayMigrator {
         this.tenantLookupPort = tenantLookupPort;
     }
 
-    public void provisionAndMigrate(String schemaName) {
+    public void provisionAndMigrate(UUID tenantId, String schemaName) {
+        Objects.requireNonNull(tenantId, "tenantId is required for tenant Flyway migrations");
         String safeSchema = SchemaNameValidator.requireValidSchema(schemaName);
         if (SchemaNameValidator.MASTER_SCHEMA.equals(safeSchema)) {
             throw new IllegalArgumentException("Master schema cannot be provisioned as a tenant schema");
@@ -39,17 +43,19 @@ public class TenantFlywayMigrator {
                 .schemas(safeSchema)
                 .defaultSchema(safeSchema)
                 .locations("classpath:db/migration/tenant")
-                .placeholders(Map.of("tenantSchema", safeSchema))
+                .placeholders(Map.of(
+                        "tenantSchema", safeSchema,
+                        "tenantId", tenantId.toString()))
                 .load()
                 .migrate();
     }
 
     @EventListener(ApplicationReadyEvent.class)
     public void migrateExistingActiveTenants() {
-        List<String> schemas = tenantLookupPort.findAllActiveSchemas();
-        for (String schema : schemas) {
-            log.info("Synchronizing Flyway migrations for tenant schema {}", schema);
-            provisionAndMigrate(schema);
+        List<TenantScope> activeTenants = tenantLookupPort.findAllActiveTenants();
+        for (TenantScope tenant : activeTenants) {
+            log.info("Synchronizing Flyway migrations for tenant schema {}", tenant.schemaName());
+            provisionAndMigrate(tenant.tenantId(), tenant.schemaName());
         }
     }
 

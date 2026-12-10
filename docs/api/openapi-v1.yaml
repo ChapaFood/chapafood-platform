@@ -1,47 +1,46 @@
 openapi: 3.0.3
 info:
-  title: RestoSuite API
-  version: 0.1.0-kickoff
+  title: RestoSuite / ChapaFood API
+  version: 0.2.0
   description: >
-    Contrato API-first inicial para la plataforma SaaS multi-tenant de control gerencial
-    para restaurantes en Perú. Cubre el andamiaje base de `tenants`, `identidad-usuarios`
-    y auditoría inmutable alineado a OWASP ASVS Nivel 2 y Ley N° 29733.
+    Contrato OpenAPI 3 para la plataforma SaaS multi-tenant de control gerencial para
+    restaurantes en Perú. Incluye autenticación JWT RS256 por tenant y rol, catálogo
+    adaptable de roles y permisos por schema de restaurante, revocación en vivo de sesiones,
+    vinculación explícita de terminales fijos y cumplimiento Ley N° 29733 / N° 30096.
 servers:
   - url: https://localhost:8443
     description: Entorno local HTTPS (mkcert)
 
 tags:
   - name: Tenants
-    description: Registro y consulta de restaurantes (tenants) y aprovisionamiento de schema
+    description: Registro y consulta de restaurantes multi-tenant
   - name: Auth
-    description: Autenticación JWT (OAuth2 Resource Server) con resolución de tenant y device fingerprint
+    description: Autenticación JWT multi-tenant
+  - name: Roles & Permissions
+    description: Roles adaptables y permisos granulares por restaurante
   - name: Users
-    description: Gestión básica RBAC de usuarios del restaurante y derechos ARCO (Ley 29733)
+    description: Gestión RBAC de usuarios, dispositivos fijos y derechos Ley N° 29733
   - name: Audit
-    description: Consulta de bitácora inmutable de acciones sensibles
+    description: Bitácora inmutable de acciones sensibles
 
 paths:
   /api/v1/tenants/register:
     post:
       tags: [Tenants]
-      summary: Registrar un nuevo restaurante (tenant) y su dueño inicial
-      description: >
-        Crea el registro del tenant en el schema `master`, aprovisiona su schema aislado
-        `tenant_<slug>` con Flyway + políticas RLS, crea el usuario `OWNER` con hash BCrypt,
-        registra consentimiento de Ley N° 29733 y emite una entrada de auditoría inmutable.
+      summary: Registrar un nuevo restaurante (tenant) y aprovisionar su schema
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/RegisterTenantRequest'
+              $ref: '#/components/schemas/RegisterTenantHttpRequest'
       responses:
         '201':
-          description: Tenant aprovisionado correctamente
+          description: Tenant aprovisionado con roles iniciales (GERENTE, ADMINISTRADOR, CAJERO, MOZO)
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/RegisterTenantResponse'
+                $ref: '#/components/schemas/RegisterTenantResult'
         '400':
           $ref: '#/components/responses/ProblemError'
         '409':
@@ -52,104 +51,87 @@ paths:
   /api/v1/tenants/current:
     get:
       tags: [Tenants]
-      summary: Obtener información del tenant autenticado actual
+      summary: Consultar el restaurante actual resuelto desde el JWT
       security:
         - bearerAuth: []
       responses:
         '200':
-          description: Datos del restaurante resuelto desde el JWT
+          description: Datos del restaurante actual
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/TenantSummaryResponse'
+                $ref: '#/components/schemas/TenantSummary'
         '401':
           $ref: '#/components/responses/ProblemError'
 
   /api/v1/auth/login:
     post:
       tags: [Auth]
-      summary: Iniciar sesión en un tenant y emitir JWT RS256
-      description: >
-        Resuelve el tenant desde subdominio (`Host`), cabecera `X-Tenant-Slug` o campo `tenantSlug`.
-        Valida credenciales y genera un JWT firmado con TTL corto para administración o
-        extendido para dispositivos fijos (CAJA/KDS) con `deviceFingerprint`.
+      summary: Autenticar usuario en su restaurante y emitir JWT RS256
       parameters:
         - name: X-Tenant-Slug
           in: header
           required: false
+          description: Alternativa a enviar tenantSlug en el cuerpo o subdominio
           schema:
             type: string
-            pattern: '^[a-z0-9][a-z0-9-]{2,40}$'
+            example: cevicheria-el-puerto
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/LoginRequest'
+              $ref: '#/components/schemas/LoginHttpRequest'
       responses:
         '200':
-          description: Token JWT emitido
+          description: Token JWT emitido con rol y permisos del restaurante
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/LoginResponse'
+                $ref: '#/components/schemas/LoginResult'
+        '400':
+          $ref: '#/components/responses/ProblemError'
         '401':
+          $ref: '#/components/responses/ProblemError'
+        '403':
           $ref: '#/components/responses/ProblemError'
         '429':
           $ref: '#/components/responses/ProblemError'
 
-  /api/v1/users/me:
+  /api/v1/permissions:
     get:
-      tags: [Users]
-      summary: Perfil del usuario autenticado dentro de su tenant
+      tags: [Roles & Permissions]
+      summary: Listar catálogo de permisos técnicos disponibles
       security:
         - bearerAuth: []
       responses:
         '200':
-          description: Perfil actual del usuario
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/UserResponse'
-        '401':
-          $ref: '#/components/responses/ProblemError'
-
-  /api/v1/users/me/privacy-export:
-    get:
-      tags: [Users]
-      summary: Exportar datos personales del titular autenticado (Ley N° 29733)
-      security:
-        - bearerAuth: []
-      responses:
-        '200':
-          description: Exportación de datos personales y registro de consentimiento
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PersonalDataExportResponse'
-        '401':
-          $ref: '#/components/responses/ProblemError'
-
-  /api/v1/users:
-    get:
-      tags: [Users]
-      summary: Listar usuarios del tenant actual (solo OWNER o MANAGER)
-      security:
-        - bearerAuth: []
-      responses:
-        '200':
-          description: Lista de usuarios del restaurante actual
+          description: Lista de permisos disponibles
           content:
             application/json:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/UserResponse'
-        '403':
-          $ref: '#/components/responses/ProblemError'
+                  $ref: '#/components/schemas/PermissionCatalogItem'
+
+  /api/v1/roles:
+    get:
+      tags: [Roles & Permissions]
+      summary: Listar roles activos configurados en el restaurante
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Roles del restaurante (base y personalizados)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RoleSummary'
     post:
-      tags: [Users]
-      summary: Crear usuario operativo o gerente dentro del tenant actual
+      tags: [Roles & Permissions]
+      summary: Crear un nuevo rol personalizado para el restaurante
       security:
         - bearerAuth: []
       requestBody:
@@ -157,36 +139,211 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CreateUserRequest'
+              $ref: '#/components/schemas/CreateRoleHttpRequest'
       responses:
         '201':
-          description: Usuario creado en el schema del tenant
+          description: Rol creado en el schema del restaurante
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/UserResponse'
-        '400':
-          $ref: '#/components/responses/ProblemError'
-        '403':
-          $ref: '#/components/responses/ProblemError'
+                $ref: '#/components/schemas/RoleSummary'
 
-  /api/v1/audit-logs:
+  /api/v1/roles/{roleCode}/permissions:
+    put:
+      tags: [Roles & Permissions]
+      summary: Actualizar permisos de un rol del restaurante
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: roleCode
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateRolePermissionsHttpRequest'
+      responses:
+        '200':
+          description: Permisos actualizados y sesiones afectadas revocadas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoleSummary'
+
+  /api/v1/users/me:
     get:
-      tags: [Audit]
-      summary: Consultar bitácora inmutable del tenant (solo OWNER o MANAGER)
+      tags: [Users]
+      summary: Obtener perfil del usuario autenticado
       security:
         - bearerAuth: []
       responses:
         '200':
-          description: Últimos eventos de auditoría del tenant actual
+          description: Perfil del usuario
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSummary'
+
+  /api/v1/users/me/privacy-export:
+    get:
+      tags: [Users]
+      summary: Exportar datos personales del titular (Ley N° 29733)
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Exportación de datos personales
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonalDataExport'
+
+  /api/v1/users:
+    get:
+      tags: [Users]
+      summary: Listar usuarios del restaurante actual
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Lista de usuarios
           content:
             application/json:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/AuditLogResponse'
-        '403':
-          $ref: '#/components/responses/ProblemError'
+                  $ref: '#/components/schemas/UserSummary'
+    post:
+      tags: [Users]
+      summary: Crear un usuario dentro del restaurante con cualquier rol activo del tenant
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserHttpRequest'
+      responses:
+        '201':
+          description: Usuario creado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSummary'
+
+  /api/v1/users/{userId}/status:
+    patch:
+      tags: [Users]
+      summary: Activar, bloquear o desactivar un usuario (revoca JWTs al desactivar)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserStatusHttpRequest'
+      responses:
+        '200':
+          description: Estado actualizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSummary'
+
+  /api/v1/users/{userId}/revoke-sessions:
+    post:
+      tags: [Users]
+      summary: Revocar inmediatamente todos los JWT activos de un usuario
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Sesiones revocadas
+
+  /api/v1/users/{userId}/devices:
+    post:
+      tags: [Users]
+      summary: Autorizar un terminal fijo (FIXED_CASHIER o FIXED_KDS) para un usuario
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthorizeDeviceHttpRequest'
+      responses:
+        '201':
+          description: Dispositivo autorizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceSummary'
+
+  /api/v1/users/{userId}/devices/{fingerprint}:
+    delete:
+      tags: [Users]
+      summary: Revocar un terminal fijo previamente autorizado
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: fingerprint
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Dispositivo revocado
+
+  /api/v1/audit-logs:
+    get:
+      tags: [Audit]
+      summary: Consultar últimos 100 eventos inmutables de auditoría del tenant
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Eventos de auditoría
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AuditLogSummary'
 
 components:
   securitySchemes:
@@ -204,26 +361,27 @@ components:
             $ref: '#/components/schemas/ProblemDetail'
 
   schemas:
-    Role:
-      type: string
-      enum: [OWNER, MANAGER, CASHIER, KITCHEN, WAITER]
     DeviceType:
       type: string
       enum: [WEB_ADMIN, MOBILE_OWNER, MOBILE_WAITER, FIXED_CASHIER, FIXED_KDS]
 
-    RegisterTenantRequest:
+    UserStatus:
+      type: string
+      enum: [ACTIVE, LOCKED, DISABLED]
+
+    RegisterTenantHttpRequest:
       type: object
       required: [slug, businessName, ruc, ownerFullName, ownerEmail, ownerPassword, privacyConsentAccepted]
       properties:
         slug:
           type: string
           pattern: '^[a-z0-9][a-z0-9-]{2,40}$'
-          example: cevicheria-el-puerto
+          example: la-mar-miraflores
         businessName:
           type: string
           minLength: 3
           maxLength: 150
-          example: Cevichería El Puerto S.A.C.
+          example: Restaurante La Mar S.A.C.
         ruc:
           type: string
           pattern: '^(10|15|17|20)\d{9}$'
@@ -236,16 +394,16 @@ components:
         ownerEmail:
           type: string
           format: email
-          example: duena@elpuerto.pe
+          example: gerencia@lamar.pe
         ownerPassword:
           type: string
           minLength: 12
           maxLength: 72
         privacyConsentAccepted:
           type: boolean
-          description: Aceptación explícita de política de datos personales (Ley N° 29733)
+          example: true
 
-    RegisterTenantResponse:
+    RegisterTenantResult:
       type: object
       properties:
         tenantId:
@@ -263,7 +421,7 @@ components:
         ownerEmail:
           type: string
 
-    TenantSummaryResponse:
+    TenantSummary:
       type: object
       properties:
         tenantId:
@@ -282,33 +440,33 @@ components:
         schemaName:
           type: string
 
-    LoginRequest:
+    LoginHttpRequest:
       type: object
-      required: [email, password]
+      required: [email, password, deviceType]
       properties:
         tenantSlug:
           type: string
-          description: Opcional si el tenant se envía por subdominio o cabecera X-Tenant-Slug
+          example: cevicheria-el-puerto
         email:
           type: string
           format: email
+          example: duena@elpuerto.pe
         password:
           type: string
         deviceType:
           $ref: '#/components/schemas/DeviceType'
         deviceFingerprint:
           type: string
+          nullable: true
           maxLength: 128
-          description: Obligatorio para dispositivos fijos FIXED_CASHIER o FIXED_KDS
 
-    LoginResponse:
+    LoginResult:
       type: object
       properties:
         accessToken:
           type: string
         tokenType:
           type: string
-          example: Bearer
         expiresInSeconds:
           type: integer
           format: int64
@@ -317,17 +475,79 @@ components:
           format: uuid
         tenantSlug:
           type: string
-        role:
-          $ref: '#/components/schemas/Role'
+        roleCode:
+          type: string
+          example: GERENTE
+        permissions:
+          type: array
+          items:
+            type: string
 
-    CreateUserRequest:
+    PermissionCatalogItem:
       type: object
-      required: [fullName, email, password, role, privacyConsentAccepted]
+      properties:
+        code:
+          type: string
+        description:
+          type: string
+
+    RoleSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        displayName:
+          type: string
+        description:
+          type: string
+        administrative:
+          type: boolean
+        systemRole:
+          type: boolean
+        permissions:
+          type: array
+          items:
+            type: string
+
+    CreateRoleHttpRequest:
+      type: object
+      required: [code, displayName, permissions]
+      properties:
+        code:
+          type: string
+          pattern: '^[A-Za-z][A-Za-z0-9_-]{1,39}$'
+          example: COCINA
+        displayName:
+          type: string
+          example: Jefe de Cocina
+        description:
+          type: string
+        administrative:
+          type: boolean
+          default: false
+        permissions:
+          type: array
+          items:
+            type: string
+
+    UpdateRolePermissionsHttpRequest:
+      type: object
+      required: [permissions]
+      properties:
+        permissions:
+          type: array
+          items:
+            type: string
+
+    CreateUserHttpRequest:
+      type: object
+      required: [fullName, email, password, roleCode, privacyConsentAccepted]
       properties:
         fullName:
           type: string
-          minLength: 3
-          maxLength: 120
         email:
           type: string
           format: email
@@ -335,15 +555,36 @@ components:
           type: string
           minLength: 12
           maxLength: 72
-        role:
-          $ref: '#/components/schemas/Role'
+        roleCode:
+          type: string
+          example: MOZO
+        boundDeviceType:
+          $ref: '#/components/schemas/DeviceType'
         boundDeviceFingerprint:
           type: string
+          nullable: true
           maxLength: 128
         privacyConsentAccepted:
           type: boolean
+          example: true
 
-    UserResponse:
+    UpdateUserStatusHttpRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          $ref: '#/components/schemas/UserStatus'
+
+    AuthorizeDeviceHttpRequest:
+      type: object
+      required: [deviceType, deviceFingerprint]
+      properties:
+        deviceType:
+          $ref: '#/components/schemas/DeviceType'
+        deviceFingerprint:
+          type: string
+
+    UserSummary:
       type: object
       properties:
         id:
@@ -353,15 +594,34 @@ components:
           type: string
         fullName:
           type: string
-        role:
-          $ref: '#/components/schemas/Role'
+        roleCode:
+          type: string
         status:
           type: string
         createdAt:
           type: string
           format: date-time
 
-    PersonalDataExportResponse:
+    DeviceSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        deviceType:
+          $ref: '#/components/schemas/DeviceType'
+        deviceFingerprint:
+          type: string
+        active:
+          type: boolean
+        lastSeenAt:
+          type: string
+          format: date-time
+
+    PersonalDataExport:
       type: object
       properties:
         exportedAt:
@@ -369,16 +629,15 @@ components:
           format: date-time
         legalBasis:
           type: string
-          example: Ley N° 29733 - Derecho de Acceso y Portabilidad
         user:
-          $ref: '#/components/schemas/UserResponse'
+          $ref: '#/components/schemas/UserSummary'
         consentAcceptedAt:
           type: string
           format: date-time
         privacyPolicyVersion:
           type: string
 
-    AuditLogResponse:
+    AuditLogSummary:
       type: object
       properties:
         id:

@@ -30,11 +30,11 @@ public class TenantCatalogLookupService implements TenantLookupPort {
 
     @Override
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
-    public List<String> findAllActiveSchemas() {
+    public List<TenantScope> findAllActiveTenants() {
         return TenantContext.runInMaster(() -> masterRepository
                 .findAllByStatus(TenantStatus.ACTIVE)
                 .stream()
-                .map(t -> t.getSchemaName())
+                .map(t -> new TenantScope(t.getId(), t.getSlug(), t.getSchemaName()))
                 .toList());
     }
 }

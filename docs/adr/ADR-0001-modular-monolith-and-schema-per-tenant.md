@@ -29,7 +29,7 @@ El producto busca ofrecer a dueños y gerentes de restaurantes en Perú control 
 
 - Se utiliza **una base de datos PostgreSQL** con:
   - **Schema `master`:** catálogo global de tenants (`tenants`), planes y metadatos de aprovisionamiento.
-  - **Un schema por restaurante (`tenant_<slug>`):** tablas operativas y de identidad propias del tenant (`tenant_profiles`, `users`, `user_devices`, `audit_logs`, y futuros módulos).
+  - **Un schema por restaurante (`tenant_<slug>`):** tablas operativas y de identidad propias del tenant (`tenant_profiles`, `roles`, `role_permissions`, `users`, `user_devices`, `audit_logs`, y futuros módulos).
 - **Resolución de tenant (fail-closed):**
   - En endpoints autenticados, el identificador del tenant se resuelve **exclusivamente** desde los claims verificados del JWT (`tenant_schema`, `tenant_id`), validando coherencia si el request incluye subdominio (`Host`) o cabecera explícita.
   - En login público (`/api/v1/auth/login`), se resuelve por subdominio o `tenantSlug` validado contra `master.tenants` en estado `ACTIVE`.
@@ -46,7 +46,7 @@ El producto busca ofrecer a dueños y gerentes de restaurantes en Perú control 
 
 ### C. Seguridad y Cumplimiento Peruano desde el Día 1
 
-- **Autenticación OAuth2 Resource Server (JWT RS256):** emisión de tokens firmados con par de claves RSA. TTL corto para roles administrativos (`OWNER`, `MANAGER` — 15 min por defecto) y perfil diferenciable para terminales fijos (`CASHIER`, `KITCHEN`) vinculados a `device_fingerprint`.
+- **Autenticación OAuth2 Resource Server (JWT RS256) y RBAC extensible:** emisión de tokens firmados con par de claves RSA. Cada restaurante posee sus propias tablas `roles` y `role_permissions` (sembradas con `GERENTE`, `ADMINISTRADOR`, `CAJERO` y `MOZO`, ampliables con nuevos roles por restaurante sin tocar código ni filtros). TTL corto para roles administrativos (`900s`) y perfil diferenciable para terminales fijos (`FIXED_CASHIER`, `FIXED_KDS`) preautorizados por `device_fingerprint`, con validación en vivo de `token_version` para revocación inmediata.
 - **Auditoría inmutable:** tabla `audit_logs` protegida mediante trigger PostgreSQL que bloquea `UPDATE` y `DELETE`, registrando actor, rol, acción, recurso, IP, user-agent, dispositivo y timestamp.
 - **Rate Limiting:** Bucket4j en endpoints públicos y de autenticación para mitigar fuerza bruta y enumeración.
 - **HTTPS obligatorio:** habilitado también en desarrollo local mediante certificados generados con `mkcert` y configurados con Spring SSL Bundles (`PEM`).

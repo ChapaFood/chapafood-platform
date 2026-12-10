@@ -23,7 +23,7 @@ public class AuditLogController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'MANAGER')")
+    @PreAuthorize("hasAuthority('PERM_AUDIT_READ')")
     @Operation(summary = "Listar últimos 100 eventos inmutables de auditoría del tenant")
     public List<ManageUsersUseCase.AuditLogSummary> listRecent() {
         return manageUsersUseCase.listRecentAuditLogs();

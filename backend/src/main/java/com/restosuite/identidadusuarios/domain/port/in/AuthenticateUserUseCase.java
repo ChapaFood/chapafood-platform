@@ -1,7 +1,7 @@
 package com.restosuite.identidadusuarios.domain.port.in;
 
 import com.restosuite.shared.security.DeviceType;
-import com.restosuite.shared.security.Role;
+import java.util.List;
 import java.util.UUID;
 
 public interface AuthenticateUserUseCase {
@@ -25,6 +25,7 @@ public interface AuthenticateUserUseCase {
             long expiresInSeconds,
             UUID tenantId,
             String tenantSlug,
-            Role role) {
+            String roleCode,
+            List<String> permissions) {
     }
 }

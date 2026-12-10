@@ -32,7 +32,7 @@ public class TenantAuditLogAdapter implements AuditLogPort {
                 scope.tenantId(),
                 scope.schemaName(),
                 command.actorUserId(),
-                command.actorRole() != null ? command.actorRole().name() : null,
+                command.actorRole(),
                 command.action(),
                 command.resourceType(),
                 command.resourceId(),

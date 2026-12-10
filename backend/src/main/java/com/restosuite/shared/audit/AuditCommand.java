@@ -1,12 +1,11 @@
 package com.restosuite.shared.audit;
 
-import com.restosuite.shared.security.Role;
 import java.util.Map;
 import java.util.UUID;
 
 public record AuditCommand(
         UUID actorUserId,
-        Role actorRole,
+        String actorRole,
         String action,
         String resourceType,
         String resourceId,

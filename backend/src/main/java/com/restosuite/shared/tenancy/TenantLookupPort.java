@@ -7,5 +7,5 @@ public interface TenantLookupPort {
 
     Optional<TenantScope> findActiveBySlug(String slug);
 
-    List<String> findAllActiveSchemas();
+    List<TenantScope> findAllActiveTenants();
 }

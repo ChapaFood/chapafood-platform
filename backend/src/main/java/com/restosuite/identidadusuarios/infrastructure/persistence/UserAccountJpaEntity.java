@@ -1,7 +1,6 @@
 package com.restosuite.identidadusuarios.infrastructure.persistence;
 
 import com.restosuite.identidadusuarios.domain.model.UserStatus;
-import com.restosuite.shared.security.Role;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -33,13 +32,18 @@ public class UserAccountJpaEntity {
     @Column(name = "password_hash", nullable = false, length = 120)
     private String passwordHash;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
-    private Role role;
+    @Column(name = "role_id", nullable = false)
+    private UUID roleId;
+
+    @Column(name = "role", nullable = false, length = 40)
+    private String roleCode;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private UserStatus status;
+
+    @Column(name = "token_version", nullable = false)
+    private long tokenVersion;
 
     @Column(name = "privacy_consent_accepted_at", nullable = false)
     private Instant privacyConsentAcceptedAt;
@@ -63,7 +67,8 @@ public class UserAccountJpaEntity {
             String email,
             String fullName,
             String passwordHash,
-            Role role,
+            UUID roleId,
+            String roleCode,
             UserStatus status,
             Instant privacyConsentAcceptedAt,
             String privacyPolicyVersion,
@@ -74,8 +79,10 @@ public class UserAccountJpaEntity {
         this.email = email;
         this.fullName = fullName;
         this.passwordHash = passwordHash;
-        this.role = role;
+        this.roleId = roleId;
+        this.roleCode = roleCode;
         this.status = status;
+        this.tokenVersion = 1L;
         this.privacyConsentAcceptedAt = privacyConsentAcceptedAt;
         this.privacyPolicyVersion = privacyPolicyVersion;
         this.createdAt = now;
@@ -106,12 +113,20 @@ public class UserAccountJpaEntity {
         return passwordHash;
     }
 
-    public Role getRole() {
-        return role;
+    public UUID getRoleId() {
+        return roleId;
+    }
+
+    public String getRoleCode() {
+        return roleCode;
     }
 
     public UserStatus getStatus() {
         return status;
+    }
+
+    public long getTokenVersion() {
+        return tokenVersion;
     }
 
     public Instant getPrivacyConsentAcceptedAt() {
@@ -124,5 +139,18 @@ public class UserAccountJpaEntity {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public void updateStatus(UserStatus newStatus, Instant now) {
+        this.status = newStatus;
+        if (newStatus != UserStatus.ACTIVE) {
+            this.tokenVersion++;
+        }
+        this.updatedAt = now;
+    }
+
+    public void bumpTokenVersion(Instant now) {
+        this.tokenVersion++;
+        this.updatedAt = now;
     }
 }

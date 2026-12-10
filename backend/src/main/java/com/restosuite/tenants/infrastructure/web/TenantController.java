@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -49,6 +50,7 @@ public class TenantController {
     }
 
     @GetMapping("/current")
+    @PreAuthorize("hasAuthority('PERM_TENANT_READ')")
     @Operation(
             summary = "Consultar el restaurante actual resuelto desde el JWT",
             security = @SecurityRequirement(name = "bearerAuth"))

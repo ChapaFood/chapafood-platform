@@ -1,6 +1,7 @@
 package com.restosuite.identidadusuarios.domain.port.in;
 
-import com.restosuite.shared.security.Role;
+import com.restosuite.identidadusuarios.domain.model.UserStatus;
+import com.restosuite.shared.security.DeviceType;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -13,6 +14,14 @@ public interface ManageUsersUseCase {
 
     UserSummary getCurrentUser();
 
+    UserSummary updateUserStatus(UpdateUserStatusCommand command);
+
+    void revokeUserSessions(UUID userId, String clientIp, String userAgent);
+
+    DeviceSummary authorizeDevice(AuthorizeDeviceCommand command);
+
+    void revokeDevice(UUID userId, String deviceFingerprint, String clientIp, String userAgent);
+
     PersonalDataExport exportPersonalData();
 
     List<AuditLogSummary> listRecentAuditLogs();
@@ -21,9 +30,25 @@ public interface ManageUsersUseCase {
             String fullName,
             String email,
             String rawPassword,
-            Role role,
+            String roleCode,
+            DeviceType boundDeviceType,
             String boundDeviceFingerprint,
             boolean privacyConsentAccepted,
+            String clientIp,
+            String userAgent) {
+    }
+
+    record UpdateUserStatusCommand(
+            UUID targetUserId,
+            UserStatus status,
+            String clientIp,
+            String userAgent) {
+    }
+
+    record AuthorizeDeviceCommand(
+            UUID targetUserId,
+            DeviceType deviceType,
+            String deviceFingerprint,
             String clientIp,
             String userAgent) {
     }
@@ -32,9 +57,18 @@ public interface ManageUsersUseCase {
             UUID id,
             String email,
             String fullName,
-            Role role,
+            String roleCode,
             String status,
             Instant createdAt) {
+    }
+
+    record DeviceSummary(
+            UUID id,
+            UUID userId,
+            DeviceType deviceType,
+            String deviceFingerprint,
+            boolean active,
+            Instant lastSeenAt) {
     }
 
     record PersonalDataExport(

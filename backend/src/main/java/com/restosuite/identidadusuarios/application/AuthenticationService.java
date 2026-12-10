@@ -3,6 +3,10 @@ package com.restosuite.identidadusuarios.application;
 import com.restosuite.identidadusuarios.domain.model.UserStatus;
 import com.restosuite.identidadusuarios.domain.port.in.AuthenticateUserUseCase;
 import com.restosuite.identidadusuarios.domain.port.out.TokenIssuerPort;
+import com.restosuite.identidadusuarios.infrastructure.persistence.RoleJpaEntity;
+import com.restosuite.identidadusuarios.infrastructure.persistence.RolePermissionJpaEntity;
+import com.restosuite.identidadusuarios.infrastructure.persistence.RolePermissionSpringDataRepository;
+import com.restosuite.identidadusuarios.infrastructure.persistence.RoleSpringDataRepository;
 import com.restosuite.identidadusuarios.infrastructure.persistence.UserAccountJpaEntity;
 import com.restosuite.identidadusuarios.infrastructure.persistence.UserAccountSpringDataRepository;
 import com.restosuite.identidadusuarios.infrastructure.persistence.UserDeviceJpaEntity;
@@ -19,7 +23,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -31,6 +34,8 @@ public class AuthenticationService implements AuthenticateUserUseCase {
 
     private final TenantLookupPort tenantLookupPort;
     private final UserAccountSpringDataRepository userRepository;
+    private final RoleSpringDataRepository roleRepository;
+    private final RolePermissionSpringDataRepository rolePermissionRepository;
     private final UserDeviceSpringDataRepository deviceRepository;
     private final PasswordEncoder passwordEncoder;
     private final TokenIssuerPort tokenIssuerPort;
@@ -40,6 +45,8 @@ public class AuthenticationService implements AuthenticateUserUseCase {
     public AuthenticationService(
             TenantLookupPort tenantLookupPort,
             UserAccountSpringDataRepository userRepository,
+            RoleSpringDataRepository roleRepository,
+            RolePermissionSpringDataRepository rolePermissionRepository,
             UserDeviceSpringDataRepository deviceRepository,
             PasswordEncoder passwordEncoder,
             TokenIssuerPort tokenIssuerPort,
@@ -47,6 +54,8 @@ public class AuthenticationService implements AuthenticateUserUseCase {
             PlatformTransactionManager transactionManager) {
         this.tenantLookupPort = tenantLookupPort;
         this.userRepository = userRepository;
+        this.roleRepository = roleRepository;
+        this.rolePermissionRepository = rolePermissionRepository;
         this.deviceRepository = deviceRepository;
         this.passwordEncoder = passwordEncoder;
         this.tokenIssuerPort = tokenIssuerPort;
@@ -56,19 +65,24 @@ public class AuthenticationService implements AuthenticateUserUseCase {
 
     @Override
     public LoginResult login(LoginCommand command) {
+        if (command.deviceType() == null) {
+            throw new DomainException(HttpStatus.BAD_REQUEST, "device-type-required",
+                    "deviceType is required");
+        }
         String slug = resolveSlug(command.tenantSlugFromRequest(), command.tenantSlugFromBody());
         TenantScope scope = tenantLookupPort.findActiveBySlug(slug)
                 .orElseThrow(() -> new DomainException(
                         HttpStatus.UNAUTHORIZED, "invalid-credentials", "Invalid credentials"));
 
-        DeviceType deviceType = command.deviceType() != null ? command.deviceType() : DeviceType.WEB_ADMIN;
+        DeviceType deviceType = command.deviceType();
         String fingerprint = normalizeFingerprint(command.deviceFingerprint());
         if (deviceType.isFixedTerminal() && fingerprint == null) {
             throw new DomainException(
                     HttpStatus.BAD_REQUEST,
                     "device-fingerprint-required",
-                    "Fixed terminal login requires a deviceFingerprint");
+                    "Fixed terminal login requires a pre-authorized deviceFingerprint");
         }
+        String effectiveFingerprint = deviceType.isFixedTerminal() ? fingerprint : null;
 
         String normalizedEmail = command.email().trim().toLowerCase(Locale.ROOT);
         return TenantContext.runInTenant(scope, () -> txTemplate.execute(status -> {
@@ -80,32 +94,44 @@ public class AuthenticationService implements AuthenticateUserUseCase {
                 throw invalidCredentialsException(command, user);
             }
 
+            RoleJpaEntity role = roleRepository.findById(user.getRoleId())
+                    .filter(RoleJpaEntity::isActive)
+                    .orElseThrow(() -> invalidCredentialsException(command, user));
+
             if (deviceType.isFixedTerminal()) {
-                enforceOrBindDevice(scope, user, deviceType, fingerprint);
+                verifyPreAuthorizedDevice(command, user, deviceType, effectiveFingerprint);
             }
+
+            List<String> permissions = rolePermissionRepository.findAllByRoleId(role.getId()).stream()
+                    .map(RolePermissionJpaEntity::getPermissionCode)
+                    .sorted()
+                    .toList();
 
             TokenIssuerPort.IssuedToken issued = tokenIssuerPort.issueToken(
                     new TokenIssuerPort.TokenIssueCommand(
                             user.getId(),
                             user.getEmail(),
                             user.getFullName(),
-                            user.getRole(),
+                            role.getCode(),
+                            permissions,
+                            role.isAdministrative(),
+                            user.getTokenVersion(),
                             scope.tenantId(),
                             scope.slug(),
                             scope.schemaName(),
                             deviceType,
-                            fingerprint));
+                            effectiveFingerprint));
 
             auditLogPort.record(new AuditCommand(
                     user.getId(),
-                    user.getRole(),
+                    role.getCode(),
                     "LOGIN_SUCCESS",
                     "SESSION",
                     user.getId().toString(),
-                    fingerprint,
+                    effectiveFingerprint,
                     command.clientIp(),
                     command.userAgent(),
-                    Map.of("deviceType", deviceType.name())));
+                    Map.of("deviceType", deviceType.name(), "tokenVersion", user.getTokenVersion())));
 
             return new LoginResult(
                     issued.accessToken(),
@@ -113,42 +139,42 @@ public class AuthenticationService implements AuthenticateUserUseCase {
                     issued.expiresInSeconds(),
                     scope.tenantId(),
                     scope.slug(),
-                    user.getRole());
+                    role.getCode(),
+                    permissions);
         }));
     }
 
-    private void enforceOrBindDevice(
-            TenantScope scope,
+    private void verifyPreAuthorizedDevice(
+            LoginCommand command,
             UserAccountJpaEntity user,
             DeviceType deviceType,
             String fingerprint) {
-        List<UserDeviceJpaEntity> devices = deviceRepository.findAllByUserId(user.getId());
-        Instant now = Instant.now();
-        if (devices.isEmpty()) {
-            deviceRepository.save(new UserDeviceJpaEntity(
-                    UUID.randomUUID(),
-                    scope.tenantId(),
-                    scope.schemaName(),
-                    user.getId(),
-                    deviceType,
-                    fingerprint,
-                    now));
-            return;
-        }
-        UserDeviceJpaEntity matched = devices.stream()
-                .filter(d -> d.isActive() && d.getDeviceFingerprint().equals(fingerprint))
-                .findFirst()
-                .orElseThrow(() -> new DomainException(
-                        HttpStatus.FORBIDDEN,
-                        "unrecognized-device-fingerprint",
-                        "Device fingerprint is not authorized for this fixed terminal"));
-        matched.touch(now);
+        UserDeviceJpaEntity matched = deviceRepository
+                .findByUserIdAndDeviceFingerprint(user.getId(), fingerprint)
+                .filter(d -> d.isActive() && d.getDeviceType() == deviceType)
+                .orElseThrow(() -> {
+                    auditLogPort.record(new AuditCommand(
+                            user.getId(),
+                            user.getRoleCode(),
+                            "LOGIN_FAILED",
+                            "SESSION",
+                            user.getId().toString(),
+                            fingerprint,
+                            command.clientIp(),
+                            command.userAgent(),
+                            Map.of("reason", "unrecognized_device_fingerprint", "deviceType", deviceType.name())));
+                    return new DomainException(
+                            HttpStatus.FORBIDDEN,
+                            "unrecognized-device-fingerprint",
+                            "Device fingerprint is not authorized for this fixed terminal");
+                });
+        matched.touch(Instant.now());
     }
 
     private DomainException invalidCredentialsException(LoginCommand command, UserAccountJpaEntity user) {
         auditLogPort.record(new AuditCommand(
                 user != null ? user.getId() : null,
-                user != null ? user.getRole() : null,
+                user != null ? user.getRoleCode() : null,
                 "LOGIN_FAILED",
                 "SESSION",
                 user != null ? user.getId().toString() : "unknown",

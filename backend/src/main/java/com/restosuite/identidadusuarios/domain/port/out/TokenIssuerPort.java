@@ -1,7 +1,7 @@
 package com.restosuite.identidadusuarios.domain.port.out;
 
 import com.restosuite.shared.security.DeviceType;
-import com.restosuite.shared.security.Role;
+import java.util.List;
 import java.util.UUID;
 
 public interface TokenIssuerPort {
@@ -12,7 +12,10 @@ public interface TokenIssuerPort {
             UUID userId,
             String email,
             String fullName,
-            Role role,
+            String roleCode,
+            List<String> permissions,
+            boolean administrativeRole,
+            long tokenVersion,
             UUID tenantId,
             String tenantSlug,
             String tenantSchema,

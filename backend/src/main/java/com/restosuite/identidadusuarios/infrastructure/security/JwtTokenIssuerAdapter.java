@@ -36,7 +36,9 @@ public class JwtTokenIssuerAdapter implements TokenIssuerPort {
                 .id(UUID.randomUUID().toString())
                 .claim("email", command.email())
                 .claim("full_name", command.fullName())
-                .claim("role", command.role().name())
+                .claim("role", command.roleCode())
+                .claim("permissions", command.permissions())
+                .claim("token_version", command.tokenVersion())
                 .claim("tenant_id", command.tenantId().toString())
                 .claim("tenant_slug", command.tenantSlug())
                 .claim("tenant_schema", command.tenantSchema())
@@ -56,7 +58,7 @@ public class JwtTokenIssuerAdapter implements TokenIssuerPort {
         if (command.deviceType().isFixedTerminal()) {
             return properties.fixedDeviceTtlSeconds();
         }
-        if (command.role().isAdministrative()) {
+        if (command.administrativeRole()) {
             return properties.adminTtlSeconds();
         }
         return properties.operatorTtlSeconds();

@@ -68,6 +68,10 @@ public class UserDeviceJpaEntity {
         return id;
     }
 
+    public UUID getUserId() {
+        return userId;
+    }
+
     public DeviceType getDeviceType() {
         return deviceType;
     }
@@ -80,7 +84,21 @@ public class UserDeviceJpaEntity {
         return active;
     }
 
+    public Instant getLastSeenAt() {
+        return lastSeenAt;
+    }
+
     public void touch(Instant now) {
         this.lastSeenAt = now;
+    }
+
+    public void activate(DeviceType type, Instant now) {
+        this.deviceType = type;
+        this.active = true;
+        this.lastSeenAt = now;
+    }
+
+    public void deactivate() {
+        this.active = false;
     }
 }

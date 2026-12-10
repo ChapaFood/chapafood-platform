@@ -28,10 +28,15 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class TenantResolutionFilter extends OncePerRequestFilter {
 
     private final TenantRequestExtractor requestExtractor;
+    private final SessionValidationPort sessionValidationPort;
     private final ObjectMapper objectMapper;
 
-    public TenantResolutionFilter(TenantRequestExtractor requestExtractor, ObjectMapper objectMapper) {
+    public TenantResolutionFilter(
+            TenantRequestExtractor requestExtractor,
+            SessionValidationPort sessionValidationPort,
+            ObjectMapper objectMapper) {
         this.requestExtractor = requestExtractor;
+        this.sessionValidationPort = sessionValidationPort;
         this.objectMapper = objectMapper;
     }
 
@@ -50,17 +55,26 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
 
                 Optional<String> requestedSlug = safeExtractSlug(request);
                 if (requestedSlug.isPresent() && !requestedSlug.get().equals(tenantSlug)) {
-                    writeForbidden(response, "Tenant header or subdomain does not match authenticated token");
+                    writeProblem(response, HttpStatus.FORBIDDEN, "tenant-mismatch",
+                            "Tenant header or subdomain does not match authenticated token");
                     return;
                 }
 
                 TenantContext.set(new TenantScope(tenantId, tenantSlug, tenantSchema));
+
+                if (!isLiveSessionValid(jwt)) {
+                    SecurityContextHolder.clearContext();
+                    writeProblem(response, HttpStatus.UNAUTHORIZED, "session-revoked",
+                            "Session is no longer valid or has been revoked");
+                    return;
+                }
+
                 MDC.put("tenantSlug", tenantSlug);
                 MDC.put("actorId", jwt.getSubject());
             }
             filterChain.doFilter(request, response);
         } catch (IllegalArgumentException ex) {
-            writeForbidden(response, "Invalid tenant identifier");
+            writeProblem(response, HttpStatus.FORBIDDEN, "tenant-mismatch", "Invalid tenant identifier");
         } finally {
             TenantContext.clear();
             MDC.remove("tenantSlug");
@@ -68,15 +82,40 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
         }
     }
 
+    private boolean isLiveSessionValid(Jwt jwt) {
+        UUID userId = UUID.fromString(jwt.getSubject());
+        String tokenRole = jwt.getClaimAsString("role");
+        Number versionClaim = jwt.getClaim("token_version");
+        long tokenVersion = versionClaim != null ? versionClaim.longValue() : -1L;
+        DeviceType deviceType = DeviceType.valueOf(jwt.getClaimAsString("device_type"));
+        String fingerprint = deviceType.isFixedTerminal() ? jwt.getClaimAsString("device_fingerprint") : null;
+
+        Optional<SessionValidationPort.ActiveSessionState> stateOpt =
+                sessionValidationPort.findSessionState(userId, fingerprint);
+        if (stateOpt.isEmpty()) {
+            return false;
+        }
+        SessionValidationPort.ActiveSessionState state = stateOpt.get();
+        return state.userActive()
+                && state.tokenVersion() == tokenVersion
+                && state.currentRoleCode().equals(tokenRole)
+                && state.deviceAuthorized();
+    }
+
     private Optional<String> safeExtractSlug(HttpServletRequest request) {
         return requestExtractor.extractRequestedSlug(request);
     }
 
-    private void writeForbidden(HttpServletResponse response, String detail) throws IOException {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, detail);
-        problem.setType(URI.create("https://restosuite.pe/errors/tenant-mismatch"));
-        problem.setTitle("Forbidden");
-        response.setStatus(HttpStatus.FORBIDDEN.value());
+    private void writeProblem(
+            HttpServletResponse response,
+            HttpStatus status,
+            String errorCode,
+            String detail) throws IOException {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
+        problem.setType(URI.create("https://restosuite.pe/errors/" + errorCode));
+        problem.setTitle(status.getReasonPhrase());
+        problem.setProperty("errorCode", errorCode);
+        response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
         objectMapper.writeValue(response.getWriter(), problem);
     }

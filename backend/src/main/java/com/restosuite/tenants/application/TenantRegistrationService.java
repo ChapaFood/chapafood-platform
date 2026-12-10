@@ -99,7 +99,7 @@ public class TenantRegistrationService implements RegisterTenantUseCase {
         }));
 
         try {
-            flywayMigrator.provisionAndMigrate(schemaName);
+            flywayMigrator.provisionAndMigrate(tenantId, schemaName);
             TenantScope scope = new TenantScope(tenantId, slug, schemaName);
 
             UUID ownerId = TenantContext.runInTenant(scope, () -> requiresNewTx.execute(status -> {

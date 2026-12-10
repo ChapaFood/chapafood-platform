@@ -1,6 +1,6 @@
 package com.restosuite.shared.websocket;
 
-import java.util.List;
+import com.restosuite.shared.security.JwtAuthoritiesExtractor;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
@@ -11,7 +11,6 @@ import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ChannelInterceptor;
 import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -55,10 +54,9 @@ public class WebSocketStompConfig implements WebSocketMessageBrokerConfigurer {
                         throw new AccessDeniedException("Missing Bearer token on STOMP CONNECT");
                     }
                     Jwt jwt = jwtDecoder.decode(authHeader.substring(7));
-                    String role = jwt.getClaimAsString("role");
                     JwtAuthenticationToken principal = new JwtAuthenticationToken(
                             jwt,
-                            List.of(new SimpleGrantedAuthority("ROLE_" + role)),
+                            JwtAuthoritiesExtractor.extract(jwt),
                             jwt.getSubject());
                     accessor.setUser(principal);
                 }

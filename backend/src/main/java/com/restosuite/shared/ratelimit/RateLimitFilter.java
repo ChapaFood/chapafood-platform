@@ -11,8 +11,9 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -22,9 +23,17 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Component
 public class RateLimitFilter extends OncePerRequestFilter {
 
+    private static final int MAX_BUCKET_ENTRIES = 10_000;
+
     private final RateLimitProperties properties;
     private final ObjectMapper objectMapper;
-    private final Map<String, Bucket> buckets = new ConcurrentHashMap<>();
+    private final Map<String, Bucket> buckets = Collections.synchronizedMap(
+            new LinkedHashMap<>(256, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Bucket> eldest) {
+                    return size() > MAX_BUCKET_ENTRIES;
+                }
+            });
 
     public RateLimitFilter(RateLimitProperties properties, ObjectMapper objectMapper) {
         this.properties = properties;
@@ -56,7 +65,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
         }
 
         String key = bucketScope + ":" + extractClientIp(request);
-        Bucket bucket = buckets.computeIfAbsent(key, ignored -> createBucket(limitPerMinute));
+        Bucket bucket;
+        synchronized (buckets) {
+            bucket = buckets.computeIfAbsent(key, ignored -> createBucket(limitPerMinute));
+        }
         ConsumptionProbe probe = bucket.tryConsumeAndReturnRemaining(1);
         if (probe.isConsumed()) {
             response.setHeader("X-Rate-Limit-Remaining", String.valueOf(probe.getRemainingTokens()));

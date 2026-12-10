@@ -78,6 +78,7 @@ spring:
 
 server:
   port: ${SERVER_PORT:8443}
+  forward-headers-strategy: framework
   ssl:
     bundle: local-https
 

@@ -2,7 +2,9 @@ package com.restosuite;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -57,8 +59,8 @@ class MultiTenantIsolationIntegrationTest {
     private ObjectMapper objectMapper;
 
     @Test
-    void enforcesSchemaIsolationRlsRbacDeviceBindingAndImmutableAuditAcrossTwoTenants() throws Exception {
-        // 1. Ley 29733 consent is mandatory on registration
+    void enforcesScalableRbacTenantIsolationSessionRevocationDeviceSecurityAndRls() throws Exception {
+        // 1. Ley 29733 consent is mandatory on registration (validated via Bean Validation @AssertTrue)
         mockMvc.perform(post("/api/v1/tenants/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -73,9 +75,9 @@ class MultiTenantIsolationIntegrationTest {
                                 }
                                 """))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errorCode").value("privacy-consent-required"));
+                .andExpect(jsonPath("$.errors.privacyConsentAccepted").exists());
 
-        // 2. Register Tenant 1
+        // 2. Register Tenant 1 & Tenant 2
         mockMvc.perform(post("/api/v1/tenants/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -93,7 +95,6 @@ class MultiTenantIsolationIntegrationTest {
                 .andExpect(jsonPath("$.slug").value("cevicheria-el-puerto"))
                 .andExpect(jsonPath("$.schemaName").value("tenant_cevicheria_el_puerto"));
 
-        // 3. Register Tenant 2
         mockMvc.perform(post("/api/v1/tenants/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -111,70 +112,177 @@ class MultiTenantIsolationIntegrationTest {
                 .andExpect(jsonPath("$.slug").value("polleria-don-pepe"))
                 .andExpect(jsonPath("$.schemaName").value("tenant_polleria_don_pepe"));
 
-        // 4. Login as Tenant 1 OWNER (short admin TTL + rate limit header)
-        String tenant1OwnerToken = loginAndGetToken(
+        // 3. Login requires explicit deviceType (no silent guessing)
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .header("X-Tenant-Slug", "cevicheria-el-puerto")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "email": "duena@elpuerto.pe",
+                                  "password": "PuertoStrongPassword#2026"
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.deviceType").exists());
+
+        // 4. Login as Tenant 1 GERENTE (short admin TTL)
+        String gerenteToken = loginAndGetToken(
                 "cevicheria-el-puerto", "duena@elpuerto.pe", "PuertoStrongPassword#2026",
-                "WEB_ADMIN", null, 900L);
+                "WEB_ADMIN", null, 900L, "GERENTE");
 
-        // 5. Verify current tenant and profile
-        mockMvc.perform(get("/api/v1/tenants/current")
-                        .header("Authorization", "Bearer " + tenant1OwnerToken))
+        // 5. Verify base roles seeded in Tenant 1 schema (GERENTE, ADMINISTRADOR, CAJERO, MOZO)
+        mockMvc.perform(get("/api/v1/roles")
+                        .header("Authorization", "Bearer " + gerenteToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.slug").value("cevicheria-el-puerto"))
-                .andExpect(jsonPath("$.schemaName").value("tenant_cevicheria_el_puerto"));
+                .andExpect(jsonPath("$.length()").value(4));
 
-        // 6. Cross-tenant header/subdomain mismatch with Tenant 1 JWT is rejected (403)
+        // 6. GERENTE creates a scalable custom role COCINA for Tenant 1 only
+        mockMvc.perform(post("/api/v1/roles")
+                        .header("Authorization", "Bearer " + gerenteToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "code": "COCINA",
+                                  "displayName": "Jefe de Cocina",
+                                  "description": "Comandas KDS e insumos",
+                                  "administrative": false,
+                                  "permissions": ["TENANT_READ", "ORDERS_TAKE", "INVENTORY_MANAGE"]
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value("COCINA"));
+
+        // 7. Cross-tenant header mismatch with Tenant 1 JWT is rejected (403)
         mockMvc.perform(get("/api/v1/tenants/current")
-                        .header("Authorization", "Bearer " + tenant1OwnerToken)
+                        .header("Authorization", "Bearer " + gerenteToken)
                         .header("X-Tenant-Slug", "polleria-don-pepe"))
                 .andExpect(status().isForbidden());
 
-        // 7. Tenant 1 OWNER creates a WAITER and a device-bound CASHIER
+        // 8. GERENTE creates ADMINISTRADOR, MOZO, and CAJERO (initially WITHOUT bound device)
         mockMvc.perform(post("/api/v1/users")
-                        .header("Authorization", "Bearer " + tenant1OwnerToken)
+                        .header("Authorization", "Bearer " + gerenteToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "fullName": "Carlos Mesero",
-                                  "email": "mesero@elpuerto.pe",
-                                  "password": "WaiterStrongPassword#2026",
-                                  "role": "WAITER",
+                                  "fullName": "Ana Administradora",
+                                  "email": "admin@elpuerto.pe",
+                                  "password": "AdminStrongPassword#2026",
+                                  "roleCode": "ADMINISTRADOR",
                                   "privacyConsentAccepted": true
                                 }
                                 """))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.role").value("WAITER"));
+                .andExpect(jsonPath("$.roleCode").value("ADMINISTRADOR"));
 
-        mockMvc.perform(post("/api/v1/users")
-                        .header("Authorization", "Bearer " + tenant1OwnerToken)
+        MvcResult waiterCreated = mockMvc.perform(post("/api/v1/users")
+                        .header("Authorization", "Bearer " + gerenteToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "fullName": "Lucía Caja",
+                                  "fullName": "Carlos Mozo",
+                                  "email": "mozo@elpuerto.pe",
+                                  "password": "WaiterStrongPassword#2026",
+                                  "roleCode": "MOZO",
+                                  "privacyConsentAccepted": true
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.roleCode").value("MOZO"))
+                .andReturn();
+        String waiterId = objectMapper.readTree(waiterCreated.getResponse().getContentAsString()).get("id").asText();
+
+        MvcResult cashierCreated = mockMvc.perform(post("/api/v1/users")
+                        .header("Authorization", "Bearer " + gerenteToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "fullName": "Lucía Cajera",
                                   "email": "caja@elpuerto.pe",
                                   "password": "CashierStrongPassword#2026",
-                                  "role": "CASHIER",
-                                  "boundDeviceFingerprint": "POS-CAJA-01-FP",
+                                  "roleCode": "CAJERO",
                                   "privacyConsentAccepted": true
                                 }
                                 """))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.role").value("CASHIER"));
+                .andExpect(jsonPath("$.roleCode").value("CAJERO"))
+                .andReturn();
+        String cashierId = objectMapper.readTree(cashierCreated.getResponse().getContentAsString()).get("id").asText();
 
-        // 8. RBAC least privilege: WAITER cannot list users or view audit logs
+        // 9. Anti-privilege-escalation: ADMINISTRADOR cannot create a GERENTE or manage roles
+        String adminToken = loginAndGetToken(
+                "cevicheria-el-puerto", "admin@elpuerto.pe", "AdminStrongPassword#2026",
+                "WEB_ADMIN", null, 900L, "ADMINISTRADOR");
+
+        mockMvc.perform(post("/api/v1/users")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "fullName": "Fake Gerente",
+                                  "email": "fake@elpuerto.pe",
+                                  "password": "FakeStrongPassword#2026",
+                                  "roleCode": "GERENTE",
+                                  "privacyConsentAccepted": true
+                                }
+                                """))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/v1/roles")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "code": "SUPER_ADMIN",
+                                  "displayName": "Escalado",
+                                  "administrative": true,
+                                  "permissions": ["ROLES_MANAGE"]
+                                }
+                                """))
+                .andExpect(status().isForbidden());
+
+        // 10. RBAC least privilege + real-time session revocation for MOZO
         String waiterToken = loginAndGetToken(
-                "cevicheria-el-puerto", "mesero@elpuerto.pe", "WaiterStrongPassword#2026",
-                "MOBILE_WAITER", null, 3600L);
+                "cevicheria-el-puerto", "mozo@elpuerto.pe", "WaiterStrongPassword#2026",
+                "MOBILE_WAITER", null, 3600L, "MOZO");
+
+        mockMvc.perform(get("/api/v1/tenants/current")
+                        .header("Authorization", "Bearer " + waiterToken))
+                .andExpect(status().isOk());
 
         mockMvc.perform(get("/api/v1/users")
                         .header("Authorization", "Bearer " + waiterToken))
                 .andExpect(status().isForbidden());
 
-        mockMvc.perform(get("/api/v1/audit-logs")
-                        .header("Authorization", "Bearer " + waiterToken))
-                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/users/{userId}/revoke-sessions", waiterId)
+                        .header("Authorization", "Bearer " + gerenteToken))
+                .andExpect(status().isNoContent());
 
-        // 9. Fixed terminal device fingerprint binding check
+        // Previously issued waiter JWT is immediately rejected
+        mockMvc.perform(get("/api/v1/tenants/current")
+                        .header("Authorization", "Bearer " + waiterToken))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.errorCode").value("session-revoked"));
+
+        // Waiter can re-login while still ACTIVE, then gets disabled -> new login and token rejected
+        String freshWaiterToken = loginAndGetToken(
+                "cevicheria-el-puerto", "mozo@elpuerto.pe", "WaiterStrongPassword#2026",
+                "MOBILE_WAITER", null, 3600L, "MOZO");
+        mockMvc.perform(patch("/api/v1/users/{userId}/status", waiterId)
+                        .header("Authorization", "Bearer " + gerenteToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "status": "DISABLED"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("DISABLED"));
+
+        mockMvc.perform(get("/api/v1/tenants/current")
+                        .header("Authorization", "Bearer " + freshWaiterToken))
+                .andExpect(status().isUnauthorized());
+
+        // 11. Fixed terminal security: un-authorized terminal CANNOT auto-bind on first login!
         mockMvc.perform(post("/api/v1/auth/login")
                         .header("X-Tenant-Slug", "cevicheria-el-puerto")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -186,35 +294,63 @@ class MultiTenantIsolationIntegrationTest {
                                   "deviceFingerprint": "ROGUE-TERMINAL-99"
                                 }
                                 """))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("unrecognized-device-fingerprint"));
 
-        loginAndGetToken("cevicheria-el-puerto", "caja@elpuerto.pe", "CashierStrongPassword#2026",
-                "FIXED_CASHIER", "POS-CAJA-01-FP", 43200L);
+        // ADMINISTRADOR explicitly authorizes POS-CAJA-01-FP, then CAJERO logs in and later device gets revoked
+        mockMvc.perform(post("/api/v1/users/{userId}/devices", cashierId)
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "deviceType": "FIXED_CASHIER",
+                                  "deviceFingerprint": "POS-CAJA-01-FP"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.active").value(true));
 
-        // 10. Tenant 2 OWNER sees ONLY Tenant 2's single user (strict isolation)
-        String tenant2OwnerToken = loginAndGetToken(
+        String cashierToken = loginAndGetToken(
+                "cevicheria-el-puerto", "caja@elpuerto.pe", "CashierStrongPassword#2026",
+                "FIXED_CASHIER", "POS-CAJA-01-FP", 43200L, "CAJERO");
+
+        mockMvc.perform(delete("/api/v1/users/{userId}/devices/{fingerprint}", cashierId, "POS-CAJA-01-FP")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/v1/tenants/current")
+                        .header("Authorization", "Bearer " + cashierToken))
+                .andExpect(status().isUnauthorized());
+
+        // 12. Tenant 2 isolation: only 4 base roles (no COCINA from Tenant 1) and 1 user
+        String tenant2Token = loginAndGetToken(
                 "polleria-don-pepe", "dueno@donpepe.pe", "PepeStrongPassword#2026",
-                "WEB_ADMIN", null, 900L);
+                "WEB_ADMIN", null, 900L, "GERENTE");
+
+        mockMvc.perform(get("/api/v1/roles")
+                        .header("Authorization", "Bearer " + tenant2Token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(4));
 
         mockMvc.perform(get("/api/v1/users")
-                        .header("Authorization", "Bearer " + tenant2OwnerToken))
+                        .header("Authorization", "Bearer " + tenant2Token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].email").value("dueno@donpepe.pe"));
 
-        // 11. Ley 29733 personal data export + audit log inspection
+        // 13. Ley 29733 export + audit logs
         mockMvc.perform(get("/api/v1/users/me/privacy-export")
-                        .header("Authorization", "Bearer " + tenant1OwnerToken))
+                        .header("Authorization", "Bearer " + gerenteToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.user.email").value("duena@elpuerto.pe"))
                 .andExpect(jsonPath("$.privacyPolicyVersion").value("2026.1-pe"));
 
         mockMvc.perform(get("/api/v1/audit-logs")
-                        .header("Authorization", "Bearer " + tenant1OwnerToken))
+                        .header("Authorization", "Bearer " + gerenteToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].action").exists());
 
-        // 12. Database defense-in-depth proof: RLS & immutable audit trigger enforced on restosuite_app
+        // 14. PostgreSQL RLS & audit log immutability proof
         verifyDatabaseRlsAndAuditImmutability();
     }
 
@@ -224,7 +360,8 @@ class MultiTenantIsolationIntegrationTest {
             String password,
             String deviceType,
             String fingerprint,
-            long expectedTtl) throws Exception {
+            long expectedTtl,
+            String expectedRole) throws Exception {
         String body = fingerprint == null
                 ? """
                   {
@@ -249,6 +386,7 @@ class MultiTenantIsolationIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(header().exists("X-Rate-Limit-Remaining"))
                 .andExpect(jsonPath("$.expiresInSeconds").value(expectedTtl))
+                .andExpect(jsonPath("$.roleCode").value(expectedRole))
                 .andReturn();
 
         JsonNode json = objectMapper.readTree(result.getResponse().getContentAsString());
@@ -258,7 +396,6 @@ class MultiTenantIsolationIntegrationTest {
     private void verifyDatabaseRlsAndAuditImmutability() throws SQLException {
         try (Connection conn = DriverManager.getConnection(
                 POSTGRES.getJdbcUrl(), "restosuite_app", "restosuite_test_password")) {
-            // Wrong app.current_tenant -> RLS hides all rows even if schema is explicitly qualified
             try (PreparedStatement setTenant = conn.prepareStatement(
                     "SELECT set_config('app.current_tenant', ?, false)")) {
                 setTenant.setString(1, "tenant_polleria_don_pepe");
@@ -269,8 +406,12 @@ class MultiTenantIsolationIntegrationTest {
                 assertThat(rs.next()).isTrue();
                 assertThat(rs.getInt(1)).isZero();
             }
+            try (Statement stmt = conn.createStatement();
+                    ResultSet rs = stmt.executeQuery("SELECT count(*) FROM tenant_cevicheria_el_puerto.roles")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getInt(1)).isZero();
+            }
 
-            // Matching app.current_tenant -> RLS reveals the 3 users of tenant 1
             try (PreparedStatement setTenant = conn.prepareStatement(
                     "SELECT set_config('app.current_tenant', ?, false)")) {
                 setTenant.setString(1, "tenant_cevicheria_el_puerto");
@@ -279,10 +420,9 @@ class MultiTenantIsolationIntegrationTest {
             try (Statement stmt = conn.createStatement();
                     ResultSet rs = stmt.executeQuery("SELECT count(*) FROM tenant_cevicheria_el_puerto.users")) {
                 assertThat(rs.next()).isTrue();
-                assertThat(rs.getInt(1)).isEqualTo(3);
+                assertThat(rs.getInt(1)).isEqualTo(4);
             }
 
-            // Audit log immutability trigger blocks UPDATE
             try (Statement stmt = conn.createStatement()) {
                 assertThatThrownBy(() -> stmt.executeUpdate(
                         "UPDATE tenant_cevicheria_el_puerto.audit_logs SET action = 'TAMPERED'"))

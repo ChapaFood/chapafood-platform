@@ -14,6 +14,7 @@ import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -119,21 +120,27 @@ public class JwtCryptoConfig {
     static class RequiredTenantClaimsValidator implements OAuth2TokenValidator<Jwt> {
 
         private static final OAuth2Error INVALID_TENANT_CLAIMS = new OAuth2Error(
-                "invalid_token", "Token is missing required multi-tenant or device binding claims", null);
+                "invalid_token", "Token is missing required multi-tenant, role, or device binding claims", null);
 
         @Override
         public OAuth2TokenValidatorResult validate(Jwt token) {
+            String role = token.getClaimAsString("role");
+            List<String> permissions = token.getClaimAsStringList("permissions");
+            Number tokenVersion = token.getClaim("token_version");
+
             if (isBlank(token.getSubject())
                     || isBlank(token.getClaimAsString("tenant_id"))
                     || isBlank(token.getClaimAsString("tenant_slug"))
                     || isBlank(token.getClaimAsString("tenant_schema"))
-                    || isBlank(token.getClaimAsString("role"))
+                    || !SystemRoles.isValidCode(role)
+                    || permissions == null
+                    || tokenVersion == null
+                    || tokenVersion.longValue() < 1
                     || isBlank(token.getClaimAsString("device_type"))) {
                 return OAuth2TokenValidatorResult.failure(INVALID_TENANT_CLAIMS);
             }
             DeviceType deviceType;
             try {
-                Role.valueOf(token.getClaimAsString("role"));
                 deviceType = DeviceType.valueOf(token.getClaimAsString("device_type"));
             } catch (IllegalArgumentException ex) {
                 return OAuth2TokenValidatorResult.failure(INVALID_TENANT_CLAIMS);
