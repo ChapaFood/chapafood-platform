@@ -1,0 +1,46 @@
+# OS & IDE
+.DS_Store
+Thumbs.db
+*.swp
+.idea/*.xml
+!.idea/codeStyles/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# Secrets & local certificates (never commit private keys or credentials)
+.env
+.env.local
+.env.*.local
+infra/certs/*.pem
+infra/certs/*.key
+infra/certs/*.crt
+infra/certs/*.p12
+infra/certs/*.jks
+
+# Backend (Java / Maven)
+backend/target/
+backend/.mvn/wrapper/maven-wrapper.jar
+*.class
+*.jar
+*.war
+*.ear
+hs_err_pid*
+
+# Frontend Web (Next.js)
+frontend-web/node_modules/
+frontend-web/.next/
+frontend-web/out/
+frontend-web/coverage/
+
+# Frontend Mobile (Flutter / Dart)
+frontend-mobile/.dart_tool/
+frontend-mobile/.packages
+frontend-mobile/build/
+frontend-mobile/.flutter-plugins
+frontend-mobile/.flutter-plugins-dependencies
+
+# Logs & temp
+*.log
+logs/
+tmp/

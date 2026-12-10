@@ -1,0 +1,63 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: restosuite-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-restosuite}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in infra/.env}
+      DB_APP_USER: ${DB_APP_USER:-restosuite_app}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?Set DB_APP_PASSWORD in infra/.env}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-restosuite}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  adminer:
+    image: adminer:4
+    container_name: restosuite-adminer
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ADMINER_DEFAULT_SERVER: postgres
+    ports:
+      - "127.0.0.1:${ADMINER_PORT:-8082}:8080"
+
+  backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: restosuite-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SERVER_PORT: 8443
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-restosuite}
+      DB_USERNAME: ${DB_APP_USER:-restosuite_app}
+      DB_PASSWORD: ${DB_APP_PASSWORD:?Set DB_APP_PASSWORD in infra/.env}
+      TLS_CERT_PATH: file:/certs/localhost.pem
+      TLS_KEY_PATH: file:/certs/localhost-key.pem
+      JWT_ISSUER: ${JWT_ISSUER:-https://restosuite.pe}
+      JWT_PUBLIC_KEY_PEM: ${JWT_PUBLIC_KEY_PEM:-}
+      JWT_PRIVATE_KEY_PEM: ${JWT_PRIVATE_KEY_PEM:-}
+      APP_ENV: ${APP_ENV:-docker}
+      SWAGGER_UI_ENABLED: ${SWAGGER_UI_ENABLED:-true}
+      API_DOCS_ENABLED: ${API_DOCS_ENABLED:-true}
+    ports:
+      - "${BACKEND_PORT:-8443}:8443"
+    volumes:
+      - ./certs:/certs:ro
+
+volumes:
+  postgres_data:

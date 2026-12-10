@@ -1,0 +1,94 @@
+spring:
+  application:
+    name: restosuite-backend
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/restosuite}
+    username: ${DB_USERNAME:restosuite_app}
+    password: ${DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:15}
+      minimum-idle: 2
+      connection-timeout: 5000
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
+    properties:
+      hibernate:
+        format_sql: false
+  flyway:
+    enabled: true
+    schemas: master
+    default-schema: master
+    create-schemas: true
+    locations: classpath:db/migration/master
+
+restosuite:
+  security:
+    jwt:
+      issuer: ${JWT_ISSUER:https://restosuite.pe}
+      admin-ttl-seconds: ${JWT_ADMIN_TTL_SECONDS:900}
+      operator-ttl-seconds: ${JWT_OPERATOR_TTL_SECONDS:3600}
+      fixed-device-ttl-seconds: ${JWT_FIXED_DEVICE_TTL_SECONDS:43200}
+      public-key-pem: ${JWT_PUBLIC_KEY_PEM:}
+      private-key-pem: ${JWT_PRIVATE_KEY_PEM:}
+    rate-limit:
+      enabled: ${RATE_LIMIT_ENABLED:true}
+      auth-requests-per-minute: ${RATE_LIMIT_AUTH_RPM:20}
+      registration-requests-per-minute: ${RATE_LIMIT_REGISTER_RPM:10}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: when-authorized
+
+springdoc:
+  swagger-ui:
+    enabled: ${SWAGGER_UI_ENABLED:true}
+    path: /swagger-ui.html
+  api-docs:
+    enabled: ${API_DOCS_ENABLED:true}
+
+logging:
+  structured:
+    format:
+      console: ecs
+    ecs:
+      service:
+        name: restosuite-backend
+        environment: ${APP_ENV:local}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: "!test"
+  ssl:
+    bundle:
+      pem:
+        local-https:
+          reload-on-update: true
+          keystore:
+            certificate: ${TLS_CERT_PATH:file:../infra/certs/localhost.pem}
+            private-key: ${TLS_KEY_PATH:file:../infra/certs/localhost-key.pem}
+
+server:
+  port: ${SERVER_PORT:8443}
+  ssl:
+    bundle: local-https
+
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+
+springdoc:
+  swagger-ui:
+    enabled: false
+  api-docs:
+    enabled: false
