@@ -1,23 +1,10 @@
-import { execSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
-import path from "node:path";
+import { ensureMkcertCaEnv, resolveCertPaths } from "./https-env.mjs";
 
-const rootDir = path.resolve(process.cwd(), "..");
-const certFile = path.join(rootDir, "infra", "certs", "localhost.pem");
-const keyFile = path.join(rootDir, "infra", "certs", "localhost-key.pem");
-
+const { certFile, keyFile } = resolveCertPaths();
 const env = { ...process.env };
-if (!env.NODE_EXTRA_CA_CERTS) {
-  try {
-    const caRoot = execSync("mkcert -CAROOT", { encoding: "utf8" }).trim();
-    const caPem = path.join(caRoot, "rootCA.pem");
-    if (fs.existsSync(caPem)) {
-      env.NODE_EXTRA_CA_CERTS = caPem;
-    }
-  } catch {
-    // mkcert optional in environments using system CA
-  }
-}
+ensureMkcertCaEnv(env);
 
 const args = ["next", "dev", "--turbopack"];
 if (fs.existsSync(certFile) && fs.existsSync(keyFile)) {

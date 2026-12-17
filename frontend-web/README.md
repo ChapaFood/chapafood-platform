@@ -19,9 +19,14 @@ npm install
 npm run dev
 ```
 
-`npm run dev` ejecuta `scripts/dev-https.mjs`, que:
-1. Detecta automáticamente `rootCA.pem` de `mkcert` (`NODE_EXTRA_CA_CERTS`) para que el servidor BFF confíe en `https://localhost:8443`.
-2. Levanta Next.js sobre HTTPS confiable en `https://localhost:3000` usando `../infra/certs/localhost.pem`.
+Para equipos con RAM limitada (ej. 8 GB), tras compilar puedes levantar la versión liviana sobre HTTPS con mínimo consumo de memoria y CPU (`~100 MB` vs modo watch):
+
+```powershell
+npm run build
+npm run start:https
+```
+
+Ambos modos detectan automáticamente `rootCA.pem` de `mkcert` (`NODE_EXTRA_CA_CERTS`) y sirven en `https://localhost:3000` usando `../infra/certs/localhost.pem`.
 
 ## Validación de código y build
 

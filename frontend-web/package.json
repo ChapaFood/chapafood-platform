@@ -6,6 +6,7 @@
     "dev": "node scripts/dev-https.mjs",
     "build": "next build",
     "start": "next start",
+    "start:https": "node scripts/start-https.mjs",
     "lint": "next lint",
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\"",
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\""
