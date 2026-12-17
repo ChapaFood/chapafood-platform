@@ -7,6 +7,7 @@
 }
 
 body {
-  background-color: #f8fafc;
-  color: #0f172a;
+  background-color: #faf7f2;
+  color: #1c1917;
+  -webkit-font-smoothing: antialiased;
 }
