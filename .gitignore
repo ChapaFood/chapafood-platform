@@ -32,6 +32,8 @@ frontend-web/node_modules/
 frontend-web/.next/
 frontend-web/out/
 frontend-web/coverage/
+*.tsbuildinfo
+next-env.d.ts
 
 # Frontend Mobile (Flutter / Dart)
 frontend-mobile/.dart_tool/

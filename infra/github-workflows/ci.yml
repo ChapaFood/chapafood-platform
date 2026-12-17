@@ -2,9 +2,9 @@ name: RestoSuite CI
 
 on:
   push:
-    branches: [main]
+    branches: [dev, main]
   pull_request:
-    branches: [main]
+    branches: [dev, main]
 
 jobs:
   backend-ci:
@@ -24,4 +24,34 @@ jobs:
 
       - name: Verify Spotless, Checkstyle and run Unit + Testcontainers Tests
         working-directory: backend
-        run: ./mvnw -B spotless:check checkstyle:check test
+        run: chmod +x mvnw && ./mvnw -B spotless:check checkstyle:check test
+
+  frontend-web-ci:
+    name: Frontend Web Lint & Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check if frontend-web package.json exists
+        id: check-front
+        run: |
+          if [ -f "frontend-web/package.json" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Node.js 22
+        if: steps.check-front.outputs.exists == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend-web/package-lock.json
+
+      - name: Install dependencies, lint and build frontend-web
+        if: steps.check-front.outputs.exists == 'true'
+        working-directory: frontend-web
+        run: npm ci && npm run lint && npm run build

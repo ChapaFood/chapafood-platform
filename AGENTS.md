@@ -26,6 +26,11 @@ All code and changes in this repository MUST follow these non-negotiable standar
 - **Extensible Tenant RBAC:** Authorize endpoints with granular permissions (`hasAuthority('PERM_...')`), never hardcoded role enums. Enforce anti-privilege-escalation and live `token_version` / device revocation checks on every authenticated request.
 - **Immutable Audit & No Hardcoded Secrets:** Every security-sensitive action MUST write to `audit_logs` (protected by DB immutability trigger). Never commit `.env`, `.pem`, `.key`, `.p12`, or fallback runtime passwords.
 
-## 4. Living Knowledge & Mandatory Verification
+## 4. Git Branching & Remote Push Discipline (Non-Negotiable)
+- **NEVER run `git push` without explicit user confirmation first.** Always verify locally, summarize changes, and ask before pushing.
+- **Branching Workflow:** Perform all feature and maintenance work on `dev` (or short-lived branches off `dev`). Never push unreviewed commits directly to `main`.
+- **CI Executable Bit:** Whenever adding or updating shell scripts or `mvnw` on Windows, ensure Git tracks mode `100755` (`git update-index --chmod=+x`).
+
+## 5. Living Knowledge & Mandatory Verification
 - Before finishing any backend change, run `./mvnw spotless:check checkstyle:check test` (including Testcontainers PostgreSQL integration & security tests).
 - Whenever a new architectural pattern, security mitigation, or pitfall is resolved, load and update `.agents/skills/chapafood-security-and-architecture/references/decisions-and-learnings.md` incrementally.
