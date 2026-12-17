@@ -1,0 +1,23 @@
+# Plantilla override de hardening para entornos de staging/produccion:
+# docker compose -f infra/docker-compose.yml -f infra/docker-compose.prod.yml up -d
+# Nota: pgadmin nunca se levanta sin --profile local-db-ui, y aqui cerramos Swagger/Mailpit/puertos DB.
+services:
+  postgres:
+    ports: !reset []
+
+  mailpit:
+    profiles: ["disabled-in-prod"]
+
+  backend:
+    depends_on: !override
+      postgres:
+        condition: service_healthy
+    environment:
+      APP_ENV: prod
+      SWAGGER_UI_ENABLED: "false"
+      API_DOCS_ENABLED: "false"
+      SMTP_HOST: ${SMTP_HOST:?Set real SMTP_HOST for production}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      JWT_PUBLIC_KEY_PEM: ${JWT_PUBLIC_KEY_PEM:?Set JWT_PUBLIC_KEY_PEM in production}
+      JWT_PRIVATE_KEY_PEM: ${JWT_PRIVATE_KEY_PEM:?Set JWT_PRIVATE_KEY_PEM in production}
+      OTP_HMAC_SECRET: ${OTP_HMAC_SECRET:?Set OTP_HMAC_SECRET in production}

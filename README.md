@@ -14,10 +14,13 @@ Sistema de control gerencial y operativo multi-tenant orientado a restaurantes e
   /adr                 → Architecture Decision Records (ADR-0001)
   /api                 → Contratos OpenAPI 3 (API-first)
 /infra
-  docker-compose.yml   → PostgreSQL 16 + Adminer + Backend HTTPS
-  /certs               → Certificados HTTPS locales generados con mkcert (gitignored)
-  /postgres/init       → Inicialización de rol no-superusuario para enforcing real de RLS
-  /github-workflows    → Pipeline CI base (copiar a .github/workflows/ al activar en GitHub)
+  docker-compose.yml       → PostgreSQL 16 + Mailpit + Backend HTTPS (hardened)
+  docker-compose.db-ui.yml → pgAdmin 4 web visual solo para entorno local
+  docker-compose.prod.yml  → Override de producción (cierra Swagger, Mailpit y puertos DB)
+  /certs                   → Certificados HTTPS locales generados con mkcert (gitignored)
+  /postgres/init           → Inicialización de rol no-superusuario para enforcing real de RLS
+  /pgadmin                 → Pre-registro seguro de servidor PostgreSQL (sin contraseñas)
+  /github-workflows        → Pipeline CI base (copiar a .github/workflows/ al activar en GitHub)
 ```
 
 ### Documentación de referencia
@@ -69,19 +72,25 @@ Copy-Item .\infra\.env.example .\infra\.env
 
 Edita `infra/.env` y define tus contraseñas locales en `POSTGRES_PASSWORD` y `DB_APP_PASSWORD` (archivo ignorado por Git).
 
-### 3. Levantar PostgreSQL 16 + Adminer + Backend HTTPS
+### 3. Levantar PostgreSQL 16 + Backend HTTPS (y pgAdmin 4 opcional solo en local)
 
 ```powershell
+# Levantamiento base (sin visor web de BD):
 docker compose -f .\infra\docker-compose.yml up --build -d
+
+# Con pgAdmin 4 en local (árbol de schemas/tablas/triggers + diagrama ERD en cajas):
+docker compose -f .\infra\docker-compose.yml -f .\infra\docker-compose.db-ui.yml up --build -d
 ```
 
 Servicios disponibles:
 * **Backend API (HTTPS):** `https://localhost:8443`
 * **Swagger UI (OpenAPI 3):** `https://localhost:8443/swagger-ui.html`
 * **Health Check:** `https://localhost:8443/actuator/health`
-* **Adminer (visor web de PostgreSQL):** [`http://localhost:8082/?pgsql=postgres`](http://localhost:8082/?pgsql=postgres) (asegúrate de que **Motor de base de datos** sea **PostgreSQL**, Servidor `postgres`, BD `restosuite` y usuario `postgres` con la contraseña de `infra/.env`)
+* **pgAdmin 4 (visor web de PostgreSQL solo en local):** `http://localhost:5050` (solo se levanta si incluyes `-f .\infra\docker-compose.db-ui.yml`; ingresa con `PGADMIN_DEFAULT_EMAIL` y `PGADMIN_DEFAULT_PASSWORD` de `infra/.env`, y luego la clave de `postgres` al abrir `RestoSuite PostgreSQL (Local)`)
 * **Mailpit (bandeja local de códigos OTP 2FA):** `http://localhost:8025` (recibe los correos enviados por `/api/v1/auth/login` en local)
-* **PostgreSQL directo (ej. desde IntelliJ IDEA Database):** `localhost:5432` / BD `restosuite`
+* **PostgreSQL directo (ej. desde DBeaver / IntelliJ IDEA Database):** `localhost:5432` / BD `restosuite`
+
+> **Despliegue en staging / producción:** combina `-f .\infra\docker-compose.yml -f .\infra\docker-compose.prod.yml` (nunca incluyas `docker-compose.db-ui.yml` fuera de desarrollo local).
 
 ---
 

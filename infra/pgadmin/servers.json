@@ -1,0 +1,13 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "RestoSuite PostgreSQL (Local)",
+      "Group": "ChapaFood",
+      "Host": "postgres",
+      "Port": 5432,
+      "MaintenanceDB": "restosuite",
+      "Username": "postgres",
+      "SSLMode": "prefer"
+    }
+  }
+}
