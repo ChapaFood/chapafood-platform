@@ -6,6 +6,8 @@ services:
     image: dpage/pgadmin4:9
     container_name: restosuite-pgadmin
     restart: unless-stopped
+    mem_limit: 280m
+    cpus: 0.5
     security_opt:
       - no-new-privileges:true
     depends_on:

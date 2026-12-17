@@ -3,6 +3,8 @@ services:
     image: postgres:16-alpine
     container_name: restosuite-postgres
     restart: unless-stopped
+    mem_limit: 192m
+    cpus: 1.0
     security_opt:
       - no-new-privileges:true
     environment:
@@ -26,6 +28,8 @@ services:
     image: axllent/mailpit:latest
     container_name: restosuite-mailpit
     restart: unless-stopped
+    mem_limit: 64m
+    cpus: 0.25
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -43,6 +47,8 @@ services:
       dockerfile: Dockerfile
     container_name: restosuite-backend
     restart: unless-stopped
+    mem_limit: 512m
+    cpus: 1.5
     security_opt:
       - no-new-privileges:true
     cap_drop:
