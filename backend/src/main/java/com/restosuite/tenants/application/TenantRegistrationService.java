@@ -116,6 +116,7 @@ public class TenantRegistrationService implements RegisterTenantUseCase {
 
                 return ownerBootstrapPort.createInitialOwner(new InitialOwnerBootstrapPort.CreateInitialOwnerCommand(
                         tenantId,
+                        slug,
                         schemaName,
                         command.ownerFullName().trim(),
                         ownerEmail,

@@ -9,6 +9,7 @@ public interface InitialOwnerBootstrapPort {
 
     record CreateInitialOwnerCommand(
             UUID tenantId,
+            String tenantSlug,
             String tenantSchema,
             String fullName,
             String email,

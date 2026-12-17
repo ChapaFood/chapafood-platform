@@ -6,11 +6,14 @@ import java.util.UUID;
 
 public interface AuthenticateUserUseCase {
 
-    LoginResult login(LoginCommand command);
+    ChallengeResult initiateLogin(LoginCommand command);
+
+    VerifyLoginResult verifyCode(VerifyCodeCommand command);
+
+    void logout(String clientIp, String userAgent);
 
     record LoginCommand(
-            String tenantSlugFromRequest,
-            String tenantSlugFromBody,
+            String tenantSlugHeader,
             String email,
             String rawPassword,
             DeviceType deviceType,
@@ -19,13 +22,29 @@ public interface AuthenticateUserUseCase {
             String userAgent) {
     }
 
-    record LoginResult(
+    record ChallengeResult(
+            boolean verificationRequired,
+            UUID challengeId,
+            String maskedEmail,
+            long expiresInSeconds) {
+    }
+
+    record VerifyCodeCommand(
+            UUID challengeId,
+            String code,
+            String clientIp,
+            String userAgent) {
+    }
+
+    record VerifyLoginResult(
             String accessToken,
             String tokenType,
             long expiresInSeconds,
             UUID tenantId,
             String tenantSlug,
+            String businessName,
             String roleCode,
-            List<String> permissions) {
+            List<String> permissions,
+            String landingPath) {
     }
 }

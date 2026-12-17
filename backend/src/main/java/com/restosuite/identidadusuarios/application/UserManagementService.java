@@ -19,6 +19,7 @@ import com.restosuite.shared.security.CurrentActorResolver;
 import com.restosuite.shared.security.DeviceType;
 import com.restosuite.shared.security.Permission;
 import com.restosuite.shared.security.SystemRoles;
+import com.restosuite.shared.tenancy.AuthDirectoryPort;
 import com.restosuite.shared.tenancy.TenantContext;
 import com.restosuite.shared.tenancy.TenantScope;
 import com.restosuite.shared.web.DomainException;
@@ -46,6 +47,7 @@ public class UserManagementService implements InitialOwnerBootstrapPort, ManageU
     private final PasswordEncoder passwordEncoder;
     private final AuditLogPort auditLogPort;
     private final CurrentActorResolver currentActorResolver;
+    private final AuthDirectoryPort authDirectoryPort;
 
     public UserManagementService(
             UserAccountSpringDataRepository userRepository,
@@ -55,7 +57,8 @@ public class UserManagementService implements InitialOwnerBootstrapPort, ManageU
             AuditLogSpringDataRepository auditLogRepository,
             PasswordEncoder passwordEncoder,
             AuditLogPort auditLogPort,
-            CurrentActorResolver currentActorResolver) {
+            CurrentActorResolver currentActorResolver,
+            AuthDirectoryPort authDirectoryPort) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.rolePermissionRepository = rolePermissionRepository;
@@ -64,6 +67,7 @@ public class UserManagementService implements InitialOwnerBootstrapPort, ManageU
         this.passwordEncoder = passwordEncoder;
         this.auditLogPort = auditLogPort;
         this.currentActorResolver = currentActorResolver;
+        this.authDirectoryPort = authDirectoryPort;
     }
 
     @Override
@@ -87,6 +91,12 @@ public class UserManagementService implements InitialOwnerBootstrapPort, ManageU
                 command.privacyPolicyVersion(),
                 now);
         userRepository.save(owner);
+        authDirectoryPort.registerUser(
+                command.tenantId(),
+                command.tenantSlug(),
+                command.tenantSchema(),
+                ownerId,
+                owner.getEmail());
 
         auditLogPort.record(new AuditCommand(
                 ownerId,
@@ -151,6 +161,12 @@ public class UserManagementService implements InitialOwnerBootstrapPort, ManageU
                 PRIVACY_POLICY_VERSION,
                 now);
         userRepository.save(entity);
+        authDirectoryPort.registerUser(
+                scope.tenantId(),
+                scope.slug(),
+                scope.schemaName(),
+                userId,
+                normalizedEmail);
 
         if (command.boundDeviceFingerprint() != null && !command.boundDeviceFingerprint().isBlank()) {
             DeviceType targetDeviceType = resolveBoundDeviceType(command.boundDeviceType(), targetRole.getCode());
@@ -220,6 +236,7 @@ public class UserManagementService implements InitialOwnerBootstrapPort, ManageU
         }
 
         target.updateStatus(command.status(), Instant.now());
+        authDirectoryPort.updateUserActive(target.getId(), command.status() == UserStatus.ACTIVE);
         auditLogPort.record(new AuditCommand(
                 actor.userId(),
                 actor.roleCode(),

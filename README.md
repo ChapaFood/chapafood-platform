@@ -80,6 +80,7 @@ Servicios disponibles:
 * **Swagger UI (OpenAPI 3):** `https://localhost:8443/swagger-ui.html`
 * **Health Check:** `https://localhost:8443/actuator/health`
 * **Adminer (visor web de PostgreSQL):** [`http://localhost:8082/?pgsql=postgres`](http://localhost:8082/?pgsql=postgres) (asegúrate de que **Motor de base de datos** sea **PostgreSQL**, Servidor `postgres`, BD `restosuite` y usuario `postgres` con la contraseña de `infra/.env`)
+* **Mailpit (bandeja local de códigos OTP 2FA):** `http://localhost:8025` (recibe los correos enviados por `/api/v1/auth/login` en local)
 * **PostgreSQL directo (ej. desde IntelliJ IDEA Database):** `localhost:5432` / BD `restosuite`
 
 ---
@@ -96,11 +97,14 @@ cd backend
 Las pruebas verifican:
 1. Fronteras modulares sin ciclos (`ModulithArchitectureTest`).
 2. Validación de RUC SUNAT y nombres de schema seguros.
-3. Aislamiento completo entre 2 tenants de prueba, RBAC, `deviceFingerprint`, rate limiting, exportación Ley 29733, bloqueo real por Row-Level Security en PostgreSQL e inmutabilidad de `audit_logs` (`MultiTenantIsolationIntegrationTest`).
+3. Aislamiento completo entre 2 tenants de prueba, login por correo + OTP 2FA sin `tenantSlug` manual, RBAC extensible, `deviceFingerprint`, exportación Ley 29733, bloqueo real por Row-Level Security en PostgreSQL e inmutabilidad de `audit_logs` (`MultiTenantIsolationIntegrationTest`).
+4. Batería automatizada de pentesting sobre el login: brute-force lockout, agotamiento y replay de OTP, anti-oráculo, bloqueo de tokens en URL (`?token=`), cookies `HttpOnly; Secure; SameSite=Strict`, SQLi fuzzing y rate limiting (`LoginSecurityPentestTest`).
 
 ---
 
-## Estándares de desarrollo
+## Estándares de desarrollo y memoria viva
+
+* **Reglas intrínsecas y Skill vivo del proyecto:** [AGENTS.md](AGENTS.md) y [`.agents/skills/chapafood-security-and-architecture/`](.agents/skills/chapafood-security-and-architecture/SKILL.md) mantienen las buenas prácticas obligatorias y el registro acumulativo de mejoras arquitectónicas y de seguridad.
 
 * **Código en inglés** (clases, métodos, variables) manteniendo términos propios del dominio peruano (`boleta`, `cortesía`, `ruc`) cuando aporten claridad.
 * **Conventional Commits** (`feat:`, `fix:`, `chore:`, `docs:`, `test:`).

@@ -5,10 +5,8 @@ WORKDIR /workspace
 COPY .mvn/ .mvn/
 COPY mvnw pom.xml ./
 COPY config/ config/
-RUN chmod +x mvnw && ./mvnw -B dependency:go-offline
-
 COPY src/ src/
-RUN ./mvnw -B -DskipTests package
+RUN --mount=type=cache,target=/root/.m2 chmod +x mvnw && ./mvnw -B -Dmaven.test.skip=true package
 
 FROM eclipse-temurin:21-jre-alpine AS runtime
 WORKDIR /app

@@ -16,6 +16,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -50,6 +51,7 @@ public class TenantFlywayMigrator {
                 .migrate();
     }
 
+    @Order(1)
     @EventListener(ApplicationReadyEvent.class)
     public void migrateExistingActiveTenants() {
         List<TenantScope> activeTenants = tenantLookupPort.findAllActiveTenants();

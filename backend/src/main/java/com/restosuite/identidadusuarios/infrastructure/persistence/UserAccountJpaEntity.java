@@ -8,6 +8,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 @Entity
@@ -44,6 +45,12 @@ public class UserAccountJpaEntity {
 
     @Column(name = "token_version", nullable = false)
     private long tokenVersion;
+
+    @Column(name = "failed_login_attempts", nullable = false)
+    private int failedLoginAttempts;
+
+    @Column(name = "locked_until")
+    private Instant lockedUntil;
 
     @Column(name = "privacy_consent_accepted_at", nullable = false)
     private Instant privacyConsentAcceptedAt;
@@ -83,6 +90,7 @@ public class UserAccountJpaEntity {
         this.roleCode = roleCode;
         this.status = status;
         this.tokenVersion = 1L;
+        this.failedLoginAttempts = 0;
         this.privacyConsentAcceptedAt = privacyConsentAcceptedAt;
         this.privacyPolicyVersion = privacyPolicyVersion;
         this.createdAt = now;
@@ -129,6 +137,14 @@ public class UserAccountJpaEntity {
         return tokenVersion;
     }
 
+    public int getFailedLoginAttempts() {
+        return failedLoginAttempts;
+    }
+
+    public Instant getLockedUntil() {
+        return lockedUntil;
+    }
+
     public Instant getPrivacyConsentAcceptedAt() {
         return privacyConsentAcceptedAt;
     }
@@ -141,10 +157,35 @@ public class UserAccountJpaEntity {
         return createdAt;
     }
 
+    public boolean isLocked(Instant now) {
+        return lockedUntil != null && lockedUntil.isAfter(now);
+    }
+
+    public boolean recordFailedLogin(Instant now, int maxAttempts, long lockoutMinutes) {
+        this.failedLoginAttempts++;
+        this.updatedAt = now;
+        if (this.failedLoginAttempts >= maxAttempts) {
+            this.lockedUntil = now.plus(lockoutMinutes, ChronoUnit.MINUTES);
+            return true;
+        }
+        return false;
+    }
+
+    public void resetLoginFailures(Instant now) {
+        if (this.failedLoginAttempts != 0 || this.lockedUntil != null) {
+            this.failedLoginAttempts = 0;
+            this.lockedUntil = null;
+            this.updatedAt = now;
+        }
+    }
+
     public void updateStatus(UserStatus newStatus, Instant now) {
         this.status = newStatus;
         if (newStatus != UserStatus.ACTIVE) {
             this.tokenVersion++;
+        } else {
+            this.failedLoginAttempts = 0;
+            this.lockedUntil = null;
         }
         this.updatedAt = now;
     }

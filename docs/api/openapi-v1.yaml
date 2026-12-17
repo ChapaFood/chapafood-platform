@@ -67,15 +67,23 @@ paths:
   /api/v1/auth/login:
     post:
       tags: [Auth]
-      summary: Autenticar usuario en su restaurante y emitir JWT RS256
+      summary: Paso 1 - Validar correo y contraseña y enviar código OTP al correo
       parameters:
         - name: X-Tenant-Slug
           in: header
           required: false
-          description: Alternativa a enviar tenantSlug en el cuerpo o subdominio
           schema:
             type: string
-            example: cevicheria-el-puerto
+        - name: X-Device-Type
+          in: header
+          required: false
+          schema:
+            $ref: '#/components/schemas/DeviceType'
+        - name: X-Device-Fingerprint
+          in: header
+          required: false
+          schema:
+            type: string
       requestBody:
         required: true
         content:
@@ -84,19 +92,57 @@ paths:
               $ref: '#/components/schemas/LoginHttpRequest'
       responses:
         '200':
-          description: Token JWT emitido con rol y permisos del restaurante
+          description: Desafío OTP enviado por correo (aún sin sesión emitida)
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/LoginResult'
+                $ref: '#/components/schemas/ChallengeResult'
         '400':
           $ref: '#/components/responses/ProblemError'
         '401':
           $ref: '#/components/responses/ProblemError'
-        '403':
+        '429':
+          $ref: '#/components/responses/ProblemError'
+
+  /api/v1/auth/verify-code:
+    post:
+      tags: [Auth]
+      summary: Paso 2 - Verificar código OTP de 6 dígitos y emitir JWT o cookie HttpOnly
+      parameters:
+        - name: X-Auth-Transport
+          in: header
+          required: false
+          description: Use 'cookie' en navegador web o 'bearer' por defecto
+          schema:
+            type: string
+            enum: [bearer, cookie]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyCodeHttpRequest'
+      responses:
+        '200':
+          description: Sesión emitida con ruta personalizada por restaurante y rol
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerifyLoginResult'
+        '401':
           $ref: '#/components/responses/ProblemError'
         '429':
           $ref: '#/components/responses/ProblemError'
+
+  /api/v1/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Cerrar sesión revocando token_version y limpiando cookie HttpOnly
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Sesión cerrada y revocada
 
   /api/v1/permissions:
     get:
@@ -442,29 +488,47 @@ components:
 
     LoginHttpRequest:
       type: object
-      required: [email, password, deviceType]
+      required: [email, password]
       properties:
-        tenantSlug:
-          type: string
-          example: cevicheria-el-puerto
         email:
           type: string
           format: email
           example: duena@elpuerto.pe
         password:
           type: string
-        deviceType:
-          $ref: '#/components/schemas/DeviceType'
-        deviceFingerprint:
-          type: string
-          nullable: true
-          maxLength: 128
 
-    LoginResult:
+    ChallengeResult:
+      type: object
+      properties:
+        verificationRequired:
+          type: boolean
+        challengeId:
+          type: string
+          format: uuid
+        maskedEmail:
+          type: string
+        expiresInSeconds:
+          type: integer
+          format: int64
+
+    VerifyCodeHttpRequest:
+      type: object
+      required: [challengeId, code]
+      properties:
+        challengeId:
+          type: string
+          format: uuid
+        code:
+          type: string
+          pattern: '^\d{6}$'
+          example: '123456'
+
+    VerifyLoginResult:
       type: object
       properties:
         accessToken:
           type: string
+          nullable: true
         tokenType:
           type: string
         expiresInSeconds:
@@ -475,6 +539,8 @@ components:
           format: uuid
         tenantSlug:
           type: string
+        businessName:
+          type: string
         roleCode:
           type: string
           example: GERENTE
@@ -482,6 +548,9 @@ components:
           type: array
           items:
             type: string
+        landingPath:
+          type: string
+          example: /r/cevicheria-el-puerto/gerencia
 
     PermissionCatalogItem:
       type: object

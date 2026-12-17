@@ -22,6 +22,17 @@ spring:
     default-schema: master
     create-schemas: true
     locations: classpath:db/migration/master
+  mail:
+    host: ${SMTP_HOST:}
+    port: ${SMTP_PORT:1025}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: ${SMTP_AUTH:false}
+          starttls:
+            enable: ${SMTP_STARTTLS:false}
 
 restosuite:
   security:
@@ -32,6 +43,13 @@ restosuite:
       fixed-device-ttl-seconds: ${JWT_FIXED_DEVICE_TTL_SECONDS:43200}
       public-key-pem: ${JWT_PUBLIC_KEY_PEM:}
       private-key-pem: ${JWT_PRIVATE_KEY_PEM:}
+    otp:
+      ttl-seconds: ${OTP_TTL_SECONDS:300}
+      max-attempts: ${OTP_MAX_ATTEMPTS:5}
+      max-failed-login-attempts: ${MAX_FAILED_LOGIN_ATTEMPTS:5}
+      lockout-minutes: ${ACCOUNT_LOCKOUT_MINUTES:15}
+      hmac-secret: ${OTP_HMAC_SECRET:}
+      from-email: ${SMTP_FROM:no-reply@chapafood.local}
     rate-limit:
       enabled: ${RATE_LIMIT_ENABLED:true}
       auth-requests-per-minute: ${RATE_LIMIT_AUTH_RPM:20}
