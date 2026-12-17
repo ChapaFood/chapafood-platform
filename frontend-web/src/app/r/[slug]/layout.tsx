@@ -31,11 +31,11 @@ export default async function RestaurantShellLayout({
 
   return (
     <div className={`min-h-screen text-stone-900 ${theme.pageBgClass}`}>
-      <header className={`${theme.headerBgStyle} text-white shadow-md`}>
+      <header className={`${theme.headerBgStyle} text-white shadow-sm`}>
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-4">
           <div className="flex items-center gap-3.5">
             <div
-              className={`flex h-11 w-11 items-center justify-center rounded-xl font-bold shadow-inner ${theme.badgeClass}`}
+              className={`flex h-10 w-10 items-center justify-center rounded-xl text-sm font-bold shadow-inner ${theme.badgeClass}`}
             >
               {monogram}
             </div>
@@ -47,22 +47,16 @@ export default async function RestaurantShellLayout({
                 <span
                   className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${roleInfo.pillClass}`}
                 >
-                  {roleInfo.label} · {session.user.roleCode}
+                  {roleInfo.label}
                 </span>
               </div>
-              <p className="mt-0.5 text-xs text-white/75">
-                RUC {session.tenant.ruc} · Plan {session.tenant.plan} ·{" "}
-                {session.user.fullName}
+              <p className="text-xs text-white/75">
+                {session.user.fullName} · RUC {session.tenant.ruc}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            <span className="hidden rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-medium text-white/85 sm:inline-flex">
-              Estilo {theme.label}
-            </span>
-            <LogoutButton />
-          </div>
+          <LogoutButton />
         </div>
       </header>
 

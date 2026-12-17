@@ -19,7 +19,7 @@ if (!env.NODE_EXTRA_CA_CERTS) {
   }
 }
 
-const args = ["next", "dev"];
+const args = ["next", "dev", "--turbopack"];
 if (fs.existsSync(certFile) && fs.existsSync(keyFile)) {
   args.push(
     "--experimental-https",

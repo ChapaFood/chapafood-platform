@@ -2,15 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
-import {
-  ArrowLeft,
-  ArrowRight,
-  Eye,
-  EyeOff,
-  Lock,
-  Mail,
-  Store,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, Eye, EyeOff, Lock, Mail } from "lucide-react";
 import { LogoutButton } from "@/components/LogoutButton";
 
 interface ChallengeState {
@@ -139,60 +131,52 @@ export function LoginClient({ activeSession = null }: LoginClientProps) {
   const formattedCountdown = `${minutes}:${String(remainingSeconds).padStart(2, "0")}`;
 
   return (
-    <div className="flex min-h-screen flex-col justify-center bg-gradient-to-br from-cream-100 via-cream-50 to-brand-50 px-4 py-12 text-stone-900">
+    <div className="flex min-h-screen flex-col justify-center bg-cream-50 px-4 py-12 text-stone-900">
       <div className="mx-auto w-full max-w-md">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 text-sm font-medium text-stone-600 transition hover:text-stone-900"
+          className="inline-flex items-center gap-2 text-sm font-medium text-stone-500 transition hover:text-stone-900"
         >
           <ArrowLeft className="h-4 w-4" />
-          Volver a la carátula
+          Inicio
         </Link>
 
-        {activeSession && !challenge && (
-          <div className="mt-4 rounded-2xl border border-brand-200 bg-white p-5 shadow-sm">
-            <div className="flex items-start gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-100 text-brand-700">
-                <Store className="h-4 w-4" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold uppercase tracking-wide text-brand-700">
-                  Sesión activa
-                </p>
-                <p className="mt-0.5 truncate text-sm font-bold text-stone-900">
+        <div className="mt-5 rounded-2xl border border-cream-200 bg-white p-8 shadow-xl shadow-stone-900/5">
+          {activeSession && !challenge && (
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-2 border-b border-cream-200 pb-4">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-stone-900">
                   {activeSession.businessName}
                 </p>
-                <p className="truncate text-xs text-stone-600">
-                  {activeSession.fullName} · {activeSession.email}
+                <p className="truncate text-xs text-stone-500">
+                  {activeSession.fullName}
                 </p>
               </div>
+              <div className="flex items-center gap-2">
+                <Link
+                  href={activeSession.landingPath}
+                  className="inline-flex items-center gap-1 rounded-lg bg-stone-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-stone-700"
+                >
+                  Entrar
+                  <ArrowRight className="h-3 w-3" />
+                </Link>
+                <LogoutButton label="Cambiar cuenta" variant="light" />
+              </div>
             </div>
-            <div className="mt-4 flex flex-wrap items-center gap-2.5">
-              <Link
-                href={activeSession.landingPath}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand-600 px-3.5 py-2.5 text-xs font-semibold text-white transition hover:bg-brand-700"
-              >
-                Continuar en este local
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
-              <LogoutButton label="Cambiar de cuenta" variant="light" />
-            </div>
-          </div>
-        )}
+          )}
 
-        <div className="mt-5 rounded-2xl border border-cream-200 bg-white p-8 shadow-xl shadow-stone-900/5">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-espresso-900 font-bold text-white shadow-sm">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-espresso-900 text-sm font-bold text-white">
               CF
             </div>
             <div>
-              <h1 className="text-xl font-bold text-stone-900">
-                {challenge ? "Confirma tu identidad" : "Ingresar a ChapaFood"}
+              <h1 className="text-xl font-bold tracking-tight text-stone-900">
+                {challenge ? "Código de verificación" : "Ingresar"}
               </h1>
               <p className="text-xs text-stone-500">
                 {challenge
-                  ? `Enviamos un código de 6 dígitos a ${challenge.maskedEmail}`
-                  : "Usa el correo y contraseña asignados por tu restaurante"}
+                  ? `Enviado a ${challenge.maskedEmail}`
+                  : "ChapaFood · Acceso al restaurante"}
               </p>
             </div>
           </div>
@@ -207,13 +191,13 @@ export function LoginClient({ activeSession = null }: LoginClientProps) {
           )}
 
           {!challenge ? (
-            <form onSubmit={handleCredentialsSubmit} className="mt-6 space-y-5">
+            <form onSubmit={handleCredentialsSubmit} className="mt-6 space-y-4">
               <div>
                 <label
                   htmlFor="email"
                   className="block text-sm font-semibold text-stone-800"
                 >
-                  Correo electrónico
+                  Correo
                 </label>
                 <div className="relative mt-1.5">
                   <Mail className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-stone-400" />
@@ -225,8 +209,8 @@ export function LoginClient({ activeSession = null }: LoginClientProps) {
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="usuario@turestaurante.pe"
-                    className="w-full rounded-xl border border-stone-300 bg-cream-50/50 py-2.5 pl-10 pr-4 text-sm text-stone-900 placeholder-stone-400 focus:border-brand-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                    placeholder="usuario@restaurante.pe"
+                    className="w-full rounded-xl border border-stone-300 bg-cream-50/40 py-2.5 pl-10 pr-4 text-sm text-stone-900 placeholder-stone-400 focus:border-brand-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20"
                   />
                 </div>
               </div>
@@ -249,7 +233,7 @@ export function LoginClient({ activeSession = null }: LoginClientProps) {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••••••"
-                    className="w-full rounded-xl border border-stone-300 bg-cream-50/50 py-2.5 pl-10 pr-11 text-sm text-stone-900 placeholder-stone-400 focus:border-brand-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                    className="w-full rounded-xl border border-stone-300 bg-cream-50/40 py-2.5 pl-10 pr-11 text-sm text-stone-900 placeholder-stone-400 focus:border-brand-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20"
                   />
                   <button
                     type="button"
@@ -271,23 +255,23 @@ export function LoginClient({ activeSession = null }: LoginClientProps) {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full rounded-xl bg-brand-600 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
+                className="mt-2 w-full rounded-xl bg-brand-600 py-3 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {loading ? "Validando acceso..." : "Continuar"}
+                {loading ? "Validando..." : "Continuar"}
               </button>
             </form>
           ) : (
-            <form onSubmit={handleVerifySubmit} className="mt-6 space-y-5">
+            <form onSubmit={handleVerifySubmit} className="mt-6 space-y-4">
               <div>
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between text-xs">
                   <label
                     htmlFor="otp-code"
-                    className="block text-sm font-semibold text-stone-800"
+                    className="font-semibold text-stone-800"
                   >
-                    Código de verificación
+                    Código de 6 dígitos
                   </label>
-                  <span className="text-xs font-semibold text-brand-700">
-                    Válido por {formattedCountdown}
+                  <span className="font-semibold text-brand-700">
+                    {formattedCountdown}
                   </span>
                 </div>
                 <input
@@ -304,18 +288,16 @@ export function LoginClient({ activeSession = null }: LoginClientProps) {
                     setCode(e.target.value.replace(/\D/g, "").slice(0, 6))
                   }
                   placeholder="000000"
-                  className="mt-2 w-full rounded-xl border border-stone-300 bg-cream-50/60 px-4 py-3 text-center text-2xl font-bold tracking-[0.45em] text-stone-900 placeholder-stone-400 focus:border-brand-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                  className="mt-2 w-full rounded-xl border border-stone-300 bg-cream-50/50 px-4 py-3 text-center text-2xl font-bold tracking-[0.45em] text-stone-900 placeholder-stone-400 focus:border-brand-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={loading || code.length !== 6 || secondsLeft === 0}
-                className="w-full rounded-xl bg-brand-600 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
+                className="w-full rounded-xl bg-brand-600 py-3 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {loading
-                  ? "Verificando código..."
-                  : "Verificar e ingresar al restaurante"}
+                {loading ? "Verificando..." : "Verificar e ingresar"}
               </button>
 
               <button
@@ -325,17 +307,12 @@ export function LoginClient({ activeSession = null }: LoginClientProps) {
                   setCode("");
                   setErrorMessage(null);
                 }}
-                className="w-full rounded-xl border border-stone-300 py-2.5 text-xs font-semibold text-stone-700 transition hover:bg-stone-50"
+                className="w-full py-2 text-xs font-semibold text-stone-500 transition hover:text-stone-900"
               >
-                Usar otro correo o pedir un nuevo código
+                Usar otro correo
               </button>
             </form>
           )}
-
-          <p className="mt-6 border-t border-cream-200 pt-4 text-center text-xs text-stone-500">
-            Tu correo te conecta directamente con la vista y permisos de tu
-            restaurante.
-          </p>
         </div>
       </div>
     </div>
