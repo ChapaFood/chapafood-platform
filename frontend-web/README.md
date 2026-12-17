@@ -1,18 +1,32 @@
-# Frontend Web — RestoSuite (Next.js 14+ App Router + PWA)
+# Frontend Web — ChapaFood (Next.js App Router + TailwindCSS + PWA)
 
-Este directorio alojará la aplicación web progresiva (PWA) para:
+Aplicación web progresiva (PWA) para **ChapaFood / RestoSuite**, conectada al backend Spring Boot mediante Route Handlers BFF con cookies `HttpOnly; Secure; SameSite=Strict` (cero tokens en `localStorage` ni en URLs).
 
-- **Administración / Gerencia:** control de ventas, aprobaciones remotas, inventario, usuarios y auditoría.
-- **Caja (POS Web):** registro de cobros, emisión de comprobantes vía puerto OSE/PSE y cierre de turno.
-- **Cocina (KDS):** tablero en tiempo real conectado vía STOMP/WebSocket.
+## Alcance implementado actualmente
 
-## Estado actual (Entregable 1)
+- **Carátula inicial (`/`):** portada ejecutiva de ChapaFood con acceso directo a la sesión activa si existe.
+- **Login 2FA (`/login`):**
+  1. Ingreso simplificado con **solo correo electrónico + contraseña**.
+  2. Verificación del código OTP de 6 dígitos enviado al correo.
+- **Carátula personalizada del restaurante (`/r/[slug]/*`):** valida sesión en servidor y muestra el espacio aislado del restaurante según el rol (`gerencia`, `admin`, `caja`, `salon`).
 
-Andamiaje reservado para el siguiente hito. El contrato API inicial ya se encuentra definido en [`/docs/api/openapi-v1.yaml`](../docs/api/openapi-v1.yaml) y servido por el backend en `https://localhost:8443/swagger-ui.html`.
+## Levantamiento en desarrollo (HTTPS local)
 
-## Stack previsto
+```powershell
+cd frontend-web
+Copy-Item .env.example .env.local
+npm install
+npm run dev
+```
 
-- Next.js 14+ (App Router) + TypeScript
-- TailwindCSS
-- PWA (manifest + service worker instalable en escritorio, iOS y Android)
-- ESLint + Prettier
+`npm run dev` ejecuta `scripts/dev-https.mjs`, que:
+1. Detecta automáticamente `rootCA.pem` de `mkcert` (`NODE_EXTRA_CA_CERTS`) para que el servidor BFF confíe en `https://localhost:8443`.
+2. Levanta Next.js sobre HTTPS confiable en `https://localhost:3000` usando `../infra/certs/localhost.pem`.
+
+## Validación de código y build
+
+```powershell
+npm run format:check
+npm run lint
+npm run build
+```
